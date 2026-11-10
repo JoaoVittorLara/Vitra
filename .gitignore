@@ -1,0 +1,26 @@
+#Arquivo raiz do claude e skills json
+skills-lock.json
+.claude/
+CLAUDE.md
+FASES.md
+DECISOES.md
+#Código fonte do Projeto
+.env
+
+# Python
+.venv/
+__pycache__/
+.pytest_cache/
+
+# Dados reais e cache da LLM: nunca vão para o Git
+data/real/
+cache/
+
+# Chave salva pela tela de configuração (Fase 9)
+config/settings.local.json
+
+# Material de base local
+Arquivos Bases - Skills locais/
+
+#Licenças Third Party
+THIRD_PARTY_LICENSES/
