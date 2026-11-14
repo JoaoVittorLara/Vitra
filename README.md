@@ -10,6 +10,7 @@ Qualificador de leads com LLM. O projeto classifica leads exportados pelo Prospe
 | --- | --- | --- |
 | `v1` | Escrito antes de ouvir o especialista: "sem site próprio e bem avaliado = bom lead". | 6 de 10 |
 | `v2` | As 5 regras que o especialista ditou, na ordem em que valem. | 10 de 10 |
+| `v3` (final) | As mesmas 5 regras. Muda só a escrita do motivo. | 10 de 10 |
 
 **O que mudou do v1 para o v2 e por quê.** O v1 tratava "já tem site e boa presença digital" como baixa chance. O especialista, que já contatou mais de 150 empresas, julga de outro jeito: o que decide é a chance de o negócio responder e querer visibilidade. As regras dele:
 
@@ -21,7 +22,9 @@ Qualificador de leads com LLM. O projeto classifica leads exportados pelo Prospe
 
 O v2 também diz que a quantidade de avaliações não decide o veredito. No v1, a LLM chamou de "ativo" um lead com nota 3,8.
 
-O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou uma vez, com o v2.
+**O que mudou do v2 para o v3 e por quê.** O v2 acertava os vereditos, mas escrevia motivos como "Regra 2 aplicada: ... portanto bom_lead true". O v3 pede uma frase natural, para um vendedor ler antes de ligar, sem número de regra e sem nome de campo. As regras são as mesmas.
+
+O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou duas vezes: uma com o v2 e uma com o v3. As duas deram o mesmo resultado, 20 de 20. O v3 não foi escrito para corrigir erro do teste, porque o v2 não teve erro.
 
 ## Métricas no conjunto de teste (20 leads)
 
@@ -29,9 +32,9 @@ O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou um
 | --- | --- | --- | --- | --- |
 | Baseline simples ("sem site próprio = bom lead") | 55% | 82% | 56% | 11 de 20 |
 | Regras do especialista em código | 100% | 100% | 100% | 20 de 20 |
-| Classificador LLM (`openai/gpt-oss-120b`, prompt v2) | 100% | 100% | 100% | 20 de 20 |
+| Classificador LLM (`openai/gpt-oss-120b`, prompt v3) | 100% | 100% | 100% | 20 de 20 |
 
-As matrizes de confusão e a lista de erros estão em [results/metricas_teste_v2.md](results/metricas_teste_v2.md).
+As matrizes de confusão e a lista de erros estão em [results/metricas_teste_v3.md](results/metricas_teste_v3.md).
 
 ## Como ler este resultado
 

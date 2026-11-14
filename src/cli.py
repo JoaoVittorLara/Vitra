@@ -1,0 +1,72 @@
+"""Linha de comando: recebe um CSV do Prospecta e grava um CSV ranqueado, com veredito e motivo.
+
+Uso:
+    python -m src.cli data/leads_ficticios.csv
+    python -m src.cli data/leads_ficticios.csv --classificador regras --saida results/ranking.csv
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+from src import baseline, llm
+from src.load import carregar_leads
+
+COLUNAS_DE_SAIDA = [
+    "posicao", "empresa", "categoria", "bairro", "cidade", "nota", "avaliacoes", "bom_lead", "prioridade", "motivo",
+]  # fmt: skip
+
+
+def ranquear(leads: pd.DataFrame, classificador: str = "llm") -> pd.DataFrame:
+    """Classifica os leads e ordena: bons leads primeiro, depois prioridade, depois mais avaliações.
+
+    classificador: "llm" usa a LLM (com cache). "regras" usa as regras do operador em código, sem API.
+    """
+    if classificador == "llm":
+        vereditos = llm.classificar_leads(leads)
+    else:
+        vereditos = baseline.classificar_leads(leads, baseline.classificar_regras_do_operador)
+
+    ranking = leads.merge(vereditos[["lead_id", "bom_lead", "prioridade", "motivo"]], on="lead_id")
+    ranking = ranking.sort_values(["bom_lead", "prioridade", "avaliacoes"], ascending=[False, True, False])
+    ranking.insert(0, "posicao", range(1, len(ranking) + 1))
+    return ranking[COLUNAS_DE_SAIDA].reset_index(drop=True)
+
+
+def main(argumentos=None) -> int:
+    parser = argparse.ArgumentParser(prog="python -m src.cli", description="Ranqueia os leads de um CSV do Prospecta.")
+    parser.add_argument("csv", type=Path, help="caminho do CSV exportado pelo Prospecta")
+    parser.add_argument(
+        "--classificador", choices=["llm", "regras"], default="llm",
+        help="llm: usa a LLM e precisa da chave no .env. regras: usa as regras em código, sem API. Padrão: llm",
+    )  # fmt: skip
+    parser.add_argument("--saida", type=Path, help="arquivo de saída. Padrão: <csv>_ranqueado.csv, na pasta do CSV")
+    args = parser.parse_args(argumentos)
+    # A saída fica ao lado da entrada: o ranking de um CSV real nasce em data/real/, que está fora do Git.
+    saida = args.saida or args.csv.with_name(f"{args.csv.stem}_ranqueado.csv")
+
+    try:
+        ranking = ranquear(carregar_leads(args.csv), args.classificador)
+    except FileNotFoundError:
+        print(f"ERRO: arquivo não encontrado: {args.csv}", file=sys.stderr)
+        return 2
+    except ValueError as erro:  # CSV fora do formato do Prospecta
+        print(f"ERRO: {erro}", file=sys.stderr)
+        return 2
+    except RuntimeError as erro:  # chave ausente no .env
+        print(f"ERRO: {erro}\nSem chave, use: --classificador regras", file=sys.stderr)
+        return 1
+
+    saida.parent.mkdir(parents=True, exist_ok=True)
+    # Mesmo formato do Prospecta (";" e vírgula decimal), para abrir direto no Excel em português.
+    ranking.assign(bom_lead=ranking["bom_lead"].map({True: "sim", False: "não"})).to_csv(
+        saida, sep=";", decimal=",", index=False, encoding="utf-8-sig"
+    )
+    print(f"{len(ranking)} leads ranqueados | bons leads: {int(ranking['bom_lead'].sum())} | salvo em {saida}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,31 @@
+﻿posicao;empresa;categoria;bairro;cidade;nota;avaliacoes;bom_lead;prioridade;motivo
+1;Cantina Nonna Lúcia;Restaurante;Jardim Esplanada;São José dos Campos;4,6;1450;sim;1;"O restaurante tem site próprio, Instagram e Facebook, além de WhatsApp e e‑mail; com nota 4,6, vale a pena entrar em contato."
+2;Patas Felizes Pet Center;Pet shop;Urbanova;São José dos Campos;4,9;820;sim;1;"Pet shop com nota 4,9, site próprio e presença em Instagram, Facebook e LinkedIn, além de WhatsApp e email; vale o contato para melhorar a visibilidade."
+3;Panificadora Trigo e Mel;Padaria;Jardim Aquarius;São José dos Campos;4,5;540;sim;1;Lead com nota 4,5, possui site próprio, Instagram, WhatsApp e e‑mail, o que indica boa presença online e interesse em visibilidade, portanto vale o contato.
+4;Studio de Beleza Lumière;Salão de beleza;Jardim Aquarius;São José dos Campos;4,9;510;sim;1;O salão tem site próprio, WhatsApp, e‑mail e presença no Instagram e Facebook, o que indica boa chance de interesse em melhorar a visibilidade.
+5;Clínica Odontológica Sorriso Pleno;Clínica odontológica;Jardim Aquarius;São José dos Campos;4,9;410;sim;1;"O lead tem site próprio, WhatsApp, e‑mail e presença nas redes sociais (Instagram, Facebook e LinkedIn); com nota 4,9 vale a pena entrar em contato."
+6;Academia Corpo em Movimento;Academia;Jardim Aquarius;São José dos Campos;4,5;365;sim;1;Tem site próprio, WhatsApp, e‑mail, Instagram e Facebook – mais de três canais, ótimo para oferecer um site novo.
+7;Casa do Construtor Vale;Loja de materiais de construção;Parque Industrial;São José dos Campos;4,2;330;sim;1;Possui site próprio, WhatsApp e e‑mail, com nota 4,2 – são três canais, vale o contato.
+8;Padaria Aurora Dourada;Padaria;Centro;São José dos Campos;4,7;312;sim;1;"A padaria já está presente no Instagram e Facebook, tem WhatsApp e e‑mail, o que indica boa visibilidade; vale a pena oferecer um site novo."
+9;Studio Barber Vila Ema;Barbearia;Vila Ema;São José dos Campos;4,3;120;sim;1;O negócio tem site próprio, WhatsApp, e‑mail e Instagram, portanto vale a pena entrar em contato.
+10;Auto Center Pistão;Oficina mecânica;Jardim Satélite;São José dos Campos;4,1;76;sim;1;Possui site próprio, e‑mail e Facebook, nota 4,1 – com três canais, vale a pena entrar em contato.
+11;Advocacia Moreira e Lacerda;Escritório de advocacia;Jardim Esplanada;São José dos Campos;4,8;57;sim;1;O lead tem site próprio, e‑mail e LinkedIn, nota 4,8, já está presente nas redes, por isso vale a pena entrar em contato.
+12;Dr. Caio Bastos Advogado;Escritório de advocacia;Centro;São José dos Campos;5,0;12;sim;1;O lead possui LinkedIn, WhatsApp e e‑mail, totalizando três canais, e com nota 5,0 vale a pena entrar em contato.
+13;Restaurante Sabor da Serra;Restaurante;Centro;São José dos Campos;4,4;980;sim;2;"Lead com nota 4,4, tem WhatsApp e Facebook; vale o contato pois já possui presença nas redes e pode querer melhorar a visibilidade."
+14;Salão Espelho Meu;Salão de beleza;Jardim Satélite;São José dos Campos;4,7;264;sim;2;O lead tem Instagram e WhatsApp, sem site próprio, mas já está presente nas redes sociais, o que indica boa chance de interesse em melhorar a visibilidade.
+15;Barbearia Navalha de Ouro;Barbearia;Vila Adyana;São José dos Campos;4,8;233;sim;2;Lead com Instagram e WhatsApp, nota 4,8, sem site próprio, mas tem presença nas redes, vale o contato.
+16;Depósito São Jorge Materiais;Loja de materiais de construção;Bosque dos Eucaliptos;São José dos Campos;4,4;142;sim;2;O negócio tem Facebook e WhatsApp, nota 4,4, e pode se beneficiar de mais visibilidade online.
+17;Pet Shop Amigo Fiel;Pet shop;Jardim Satélite;São José dos Campos;4,8;96;sim;2;"O lead tem Instagram e WhatsApp, mas o site é apenas rede social; com dois canais vale a pena entrar em contato."
+18;Studio Funcional Pulso;Academia;Urbanova;São José dos Campos;4,9;88;sim;2;"Tem Instagram e WhatsApp, nota alta de 4,9, e o site é só rede social; vale o contato."
+19;Dra. Helena Prado Odontologia;Clínica odontológica;Vila Ema;São José dos Campos;5,0;64;sim;2;Lead com nota 5,0 tem Instagram e WhatsApp, o que indica presença online e contato direto, vale a pena entrar em contato.
+20;Barbearia do Tonho;Barbearia;Santana;São José dos Campos;4,6;51;sim;2;O lead tem apenas WhatsApp, sem site nem redes sociais, mas a nota 4,6 indica que pode valer a tentativa de contato.
+21;Banho e Tosa Focinho Limpo;Pet shop;Bosque dos Eucaliptos;São José dos Campos;4,2;37;sim;2;O lead tem Instagram e WhatsApp, o que indica presença nas redes e contato direto, por isso vale a pena entrar em contato.
+22;Marmitaria Bom Prato Caseiro;Restaurante;Parque Industrial;São José dos Campos;4,0;22;sim;2;Possui Instagram e WhatsApp, indicando presença online e canal direto, por isso vale a pena entrar em contato.
+23;Cabeleireira Dona Cida;Salão de beleza;Santana;São José dos Campos;4,3;15;sim;2;O salão tem apenas WhatsApp como canal de contato, sem site nem redes sociais, mas ainda vale a tentativa com chance baixa.
+24;Oficina Mecânica Torque Certo;Oficina mecânica;Parque Industrial;São José dos Campos;4,7;188;sim;3;"Tem WhatsApp, mas não tem site nem redes sociais; contato pode ter baixa chance, porém vale tentar."
+25;Academia Ferro Forte;Academia;Bosque dos Eucaliptos;São José dos Campos;3,6;41;não;3;A nota está em 3,6, abaixo de 4,0, e o negócio tem apenas Facebook, por isso não vale o contato.
+26;Madeireira Pau Brasil;Loja de materiais de construção;Urbanova;São José dos Campos;3,8;27;não;3;"Nota 3,8 e apenas telefone fixo, sem site nem redes sociais; provavelmente não investirá em um site."
+27;Padaria do Seu Nico;Padaria;Santana;São José dos Campos;3,9;18;não;3;"Nota 3,9 e apenas telefone fixo, sem site nem redes sociais; provavelmente não investirá em um site."
+28;Odonto Vale Centro;Clínica odontológica;Centro;São José dos Campos;3,4;9;não;3;"Nota 3,4, abaixo de 4, indica baixa chance de interesse; não vale entrar em contato."
+29;Mecânica do Baixinho;Oficina mecânica;Santana;São José dos Campos;;0;não;3;Sem nota e apenas telefone fixo, sem site nem redes sociais, não parece interessado em investir em visibilidade.
+30;Escritório Jurídico Alvorada;Escritório de advocacia;Vila Adyana;São José dos Campos;;0;não;3;Não tem nota, nem redes sociais, site ou WhatsApp, só telefone fixo, por isso não vale o contato.
