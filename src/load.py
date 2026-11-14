@@ -61,8 +61,9 @@ def carregar_leads(caminho) -> pd.DataFrame:
     leads["site_so_rede_social"] = site.apply(lambda url: any(rede in url for rede in REDES_SOCIAIS))
 
     # O CSV não tem identificador. O endereço entra só no hash e não fica no resultado.
+    # O "L" na frente impede o Excel de ler o código como número (ex.: "1e45...") e estragá-lo.
     chave = bruto["Empresa"] + "|" + bruto["Endereço"] + "|" + bruto["Cidade"]
-    leads.insert(0, "lead_id", [hashlib.sha1(texto.encode("utf-8")).hexdigest()[:10] for texto in chave])
+    leads.insert(0, "lead_id", ["L" + hashlib.sha1(texto.encode("utf-8")).hexdigest()[:10] for texto in chave])
 
     # A mesma empresa exportada duas vezes conta como um lead só.
     return leads.drop_duplicates("lead_id").reset_index(drop=True)
