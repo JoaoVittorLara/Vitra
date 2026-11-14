@@ -1,0 +1,144 @@
+"""Classificador LLM: envia um lead à LLM, valida a resposta e guarda no cache."""
+
+import hashlib
+import json
+import logging
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Literal
+
+import pandas as pd
+from groq import Groq
+from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+
+from src import config
+from src.load import carregar_gabarito, carregar_leads
+
+log = logging.getLogger(__name__)
+RAIZ = Path(__file__).parent.parent
+
+# Só estes campos vão à LLM. Nome da empresa, lead_id e qualquer contato ficam de fora.
+CAMPOS_PARA_LLM = [
+    "categoria", "bairro", "cidade", "uf", "nota", "avaliacoes", "tipo_telefone",
+    "tem_site", "site_so_rede_social", "tem_whatsapp", "tem_email",
+    "tem_instagram", "tem_facebook", "tem_linkedin",
+]  # fmt: skip
+
+
+class Veredito(BaseModel):
+    """A resposta para um lead. Um campo a mais, a menos ou fora do formato é erro."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    bom_lead: bool
+    prioridade: Literal[1, 2, 3]
+    motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+
+
+# Esquema enviado à API. Fica simples de propósito: as regras finas (motivo não vazio) valem na validação local.
+ESQUEMA = {
+    "type": "object",
+    "properties": {
+        "bom_lead": {"type": "boolean"},
+        "prioridade": {"type": "integer", "enum": [1, 2, 3]},
+        "motivo": {"type": "string"},
+    },
+    "required": ["bom_lead", "prioridade", "motivo"],
+    "additionalProperties": False,
+}
+
+
+def dados_para_llm(lead) -> dict:
+    """Separa do lead só os campos que a LLM pode receber."""
+    dados = {campo: lead[campo] for campo in CAMPOS_PARA_LLM}
+    if pd.isna(dados["nota"]):
+        dados["nota"] = None  # lead sem nota no Google
+    return dados
+
+
+def ler_prompt(versao: str) -> str:
+    return (RAIZ / "prompts" / f"classificar_{versao}.txt").read_text(encoding="utf-8")
+
+
+def _arquivo_de_cache(dados: dict, prompt: str, pasta_cache: Path) -> Path:
+    # A chave junta o lead, o provedor, o modelo e o prompt. Se um deles muda, a resposta antiga não serve.
+    conteudo = json.dumps(
+        {"lead": dados, "provedor": config.PROVEDOR, "modelo": config.MODELO, "prompt": prompt},
+        sort_keys=True, ensure_ascii=False, default=str,
+    )  # fmt: skip
+    return pasta_cache / f"{hashlib.sha256(conteudo.encode('utf-8')).hexdigest()}.json"
+
+
+@lru_cache(maxsize=1)
+def _cliente_groq() -> Groq:
+    """Cria o cliente uma vez e reaproveita a conexão em todos os leads."""
+    # max_retries: em erro passageiro (rate limit 429, falha de rede, erro 5xx), o SDK espera e tenta
+    # de novo, com espera crescente e o tempo que a API informa. Erro de chave ou de pedido não repete.
+    return Groq(api_key=config.chave_da_llm(), max_retries=6, timeout=60)
+
+
+def perguntar_a_llm(dados: dict, prompt: str, cliente=None) -> Veredito:
+    """Envia os dados de um lead à LLM e devolve a resposta já validada. Não conhece o cache.
+
+    Raises:
+        pydantic.ValidationError: a LLM respondeu fora do formato do Veredito.
+        groq.APIError: a API falhou mesmo depois das novas tentativas.
+    """
+    cliente = cliente or _cliente_groq()
+    resposta = cliente.chat.completions.create(
+        model=config.MODELO,
+        temperature=0,
+        messages=[
+            {"role": "system", "content": prompt},
+            {"role": "user", "content": json.dumps(dados, ensure_ascii=False)},
+        ],
+        response_format={"type": "json_schema", "json_schema": {"name": "veredito", "strict": True, "schema": ESQUEMA}},
+    )
+    return Veredito.model_validate_json(resposta.choices[0].message.content)
+
+
+def classificar(lead, cliente=None, pasta_cache: Path = RAIZ / "cache") -> Veredito:
+    """Devolve o veredito de um lead. Lê o cache antes de chamar a API."""
+    dados = dados_para_llm(lead)
+    prompt = ler_prompt(config.VERSAO_PROMPT)
+    arquivo = _arquivo_de_cache(dados, prompt, pasta_cache)
+
+    if arquivo.is_file():
+        try:
+            veredito = Veredito.model_validate_json(arquivo.read_text(encoding="utf-8"))
+            log.info("cache: lido %s", arquivo.name[:12])
+            return veredito
+        except ValidationError:
+            log.warning("cache: arquivo %s corrompido, a API será chamada de novo", arquivo.name[:12])
+
+    veredito = perguntar_a_llm(dados, prompt, cliente)
+
+    # Só uma resposta válida chega aqui e entra no cache.
+    pasta_cache.mkdir(parents=True, exist_ok=True)
+    arquivo.write_text(veredito.model_dump_json(), encoding="utf-8")
+    log.info("cache: gravado %s", arquivo.name[:12])
+    return veredito
+
+
+def classificar_leads(leads: pd.DataFrame, cliente=None, pasta_cache: Path = RAIZ / "cache") -> pd.DataFrame:
+    """Devolve um veredito por lead, com lead_id, empresa e categoria."""
+    vereditos = [classificar(lead, cliente, pasta_cache).model_dump() for lead in leads.to_dict("records")]
+    return pd.concat([leads[["lead_id", "empresa", "categoria"]], pd.DataFrame(vereditos, index=leads.index)], axis=1)
+
+
+if __name__ == "__main__":
+    # Fase 4: executa o classificador LLM no conjunto de ajuste e salva em results/.
+    # INFO mostra no terminal cada pedido à API, cada nova tentativa e cada uso do cache.
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    leads = carregar_leads(RAIZ / "data" / "leads_ficticios.csv")
+    do_ajuste = leads["lead_id"].isin(carregar_gabarito(RAIZ / "data" / "gabarito_ajuste.csv")["lead_id"])
+    pasta = RAIZ / "cache"
+    antes = len(list(pasta.glob("*.json")))
+    vereditos = classificar_leads(leads[do_ajuste])
+    chamadas = len(list(pasta.glob("*.json"))) - antes
+
+    (RAIZ / "results").mkdir(exist_ok=True)
+    vereditos.assign(bom_lead=vereditos["bom_lead"].map({True: "sim", False: "não"})).to_csv(
+        RAIZ / "results" / f"llm_ajuste_{config.VERSAO_PROMPT}.csv", sep=";", index=False, encoding="utf-8-sig"
+    )
+    print(f"{len(vereditos)} vereditos | chamadas à API: {chamadas} | lidos do cache: {len(vereditos) - chamadas}")

@@ -1,0 +1,113 @@
+"""Os testes não chamam a API real: o cliente é simulado e o cache fica numa pasta temporária."""
+
+from types import SimpleNamespace
+
+import pytest
+from pydantic import ValidationError
+
+from src import config
+from src.llm import classificar, dados_para_llm
+
+
+class ClienteFalso:
+    """Imita o cliente do Groq: devolve sempre o mesmo texto e conta as chamadas."""
+
+    def __init__(self, texto: str):
+        self.texto, self.chamadas, self.enviado = texto, 0, None
+        self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+    def _create(self, **pedido):
+        self.chamadas += 1
+        self.enviado = pedido
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.texto))])
+
+
+RESPOSTA_VALIDA = '{"bom_lead": true, "prioridade": 1, "motivo": "Sem site e bem avaliado."}'
+
+
+@pytest.fixture
+def lead() -> dict:
+    return {
+        "lead_id": "L0000000001", "empresa": "Empresa Exemplo", "categoria": "Padaria", "bairro": "Centro",
+        "cidade": "Cidade Exemplo", "uf": "SP", "nota": 4.7, "avaliacoes": 300, "tipo_telefone": "fixo",
+        "tem_site": False, "site_so_rede_social": False, "tem_whatsapp": True, "tem_email": False,
+        "tem_instagram": True, "tem_facebook": False, "tem_linkedin": False,
+    }  # fmt: skip
+
+
+def test_classificar_devolve_veredito_validado(lead, tmp_path):
+    veredito = classificar(lead, ClienteFalso(RESPOSTA_VALIDA), tmp_path)
+
+    assert veredito.bom_lead is True
+    assert veredito.prioridade == 1
+    assert veredito.motivo == "Sem site e bem avaliado."
+
+
+def test_classificar_na_segunda_vez_le_o_cache_e_nao_chama_a_api(lead, tmp_path):
+    """Critério da Fase 4: a segunda execução não chama a API."""
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+
+    primeiro = classificar(lead, cliente, tmp_path)
+    segundo = classificar(lead, cliente, tmp_path)
+
+    assert cliente.chamadas == 1
+    assert segundo == primeiro
+
+
+def test_classificar_com_outro_modelo_nao_reaproveita_o_cache(lead, tmp_path, monkeypatch):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+    classificar(lead, cliente, tmp_path)
+
+    monkeypatch.setattr(config, "MODELO", "outro-modelo")
+    classificar(lead, cliente, tmp_path)
+
+    assert cliente.chamadas == 2
+
+
+@pytest.mark.parametrize(
+    "resposta",
+    [
+        '{"bom_lead": true, "prioridade": 5, "motivo": "x"}',
+        '{"bom_lead": true, "prioridade": 1}',
+        '{"bom_lead": true, "prioridade": 1, "motivo": "x", "telefone": "123"}',
+        '{"bom_lead": true, "prioridade": 1, "motivo": "   "}',
+        "isto não é JSON",
+    ],
+    ids=["prioridade fora de 1 a 3", "sem motivo", "campo a mais", "motivo só com espaços", "texto solto"],
+)
+def test_classificar_com_resposta_fora_do_formato_levanta_erro_e_nao_grava_cache(lead, tmp_path, resposta):
+    with pytest.raises(ValidationError):
+        classificar(lead, ClienteFalso(resposta), tmp_path)
+
+    assert list(tmp_path.glob("*.json")) == []
+
+
+def test_classificar_com_cache_corrompido_chama_a_api_de_novo_e_conserta_o_arquivo(lead, tmp_path):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+    classificar(lead, cliente, tmp_path)
+    arquivo = next(tmp_path.glob("*.json"))
+    arquivo.write_text("arquivo estragado", encoding="utf-8")
+
+    veredito = classificar(lead, cliente, tmp_path)
+
+    assert cliente.chamadas == 2
+    assert veredito.prioridade == 1
+    assert "bom_lead" in arquivo.read_text(encoding="utf-8")
+
+
+def test_classificar_nao_envia_empresa_nem_identificador_a_llm(lead, tmp_path):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+
+    classificar(lead, cliente, tmp_path)
+
+    enviado = " ".join(mensagem["content"] for mensagem in cliente.enviado["messages"])
+    assert "Empresa Exemplo" not in enviado
+    assert "L0000000001" not in enviado
+    assert cliente.enviado["temperature"] == 0
+
+
+def test_dados_para_llm_troca_nota_vazia_por_nulo(lead):
+    dados = dados_para_llm({**lead, "nota": float("nan")})
+
+    assert dados["nota"] is None
+    assert "empresa" not in dados and "lead_id" not in dados
