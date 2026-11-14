@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.load import carregar_leads
+from src.load import carregar_gabarito, carregar_leads
 
 CSV_FICTICIO = Path(__file__).parent.parent / "data" / "leads_ficticios.csv"
 
@@ -83,3 +83,49 @@ def test_carregar_leads_conta_empresa_repetida_uma_vez(tmp_path):
     repetido.write_text("\n".join([linhas[0], linhas[1], linhas[1]]), encoding="utf-8")
 
     assert len(carregar_leads(repetido)) == 1
+
+
+# Os testes do gabarito usam arquivos inventados: o gabarito real fica fora do repositório.
+CABECALHO_GABARITO = "lead_id;empresa;bom_lead;prioridade;motivo"
+
+
+def test_carregar_gabarito_converte_sim_e_nao(tmp_path):
+    arquivo = tmp_path / "gabarito.csv"
+    arquivo.write_text(
+        f"{CABECALHO_GABARITO}\nL01;Empresa A;sim;alta;Motivo A\nL02;Empresa B;Não;baixa;Motivo B\n",
+        encoding="utf-8-sig",
+    )
+
+    gabarito = carregar_gabarito(arquivo)
+
+    assert gabarito["bom_lead"].tolist() == [True, False]
+    assert gabarito["prioridade"].tolist() == ["alta", "baixa"]
+    assert list(gabarito.columns) == ["lead_id", "bom_lead", "prioridade", "motivo"]
+
+
+def test_carregar_gabarito_ignora_linhas_e_colunas_vazias_do_excel(tmp_path):
+    arquivo = tmp_path / "gabarito.csv"
+    arquivo.write_text(
+        f"{CABECALHO_GABARITO};;;\nL01;Empresa A;sim;1;Motivo A;;;\n;;;;;;;\n;;;;B;;;\n",
+        encoding="utf-8-sig",
+    )
+
+    gabarito = carregar_gabarito(arquivo)
+
+    assert gabarito["lead_id"].tolist() == ["L01"]
+
+
+def test_carregar_gabarito_com_bom_lead_invalido_aponta_o_lead(tmp_path):
+    arquivo = tmp_path / "gabarito.csv"
+    arquivo.write_text(f"{CABECALHO_GABARITO}\nL01;Empresa A;talvez;1;Motivo\n", encoding="utf-8-sig")
+
+    with pytest.raises(ValueError, match="L01"):
+        carregar_gabarito(arquivo)
+
+
+def test_carregar_gabarito_sem_coluna_de_veredito_levanta_erro(tmp_path):
+    arquivo = tmp_path / "gabarito.csv"
+    arquivo.write_text("lead_id;empresa\nL01;Empresa A\n", encoding="utf-8-sig")
+
+    with pytest.raises(ValueError, match="bom_lead"):
+        carregar_gabarito(arquivo)

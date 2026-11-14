@@ -67,3 +67,32 @@ def carregar_leads(caminho) -> pd.DataFrame:
 
     # A mesma empresa exportada duas vezes conta como um lead só.
     return leads.drop_duplicates("lead_id").reset_index(drop=True)
+
+
+def carregar_gabarito(caminho) -> pd.DataFrame:
+    """Lê um arquivo de gabarito e devolve lead_id, bom_lead, prioridade e motivo.
+
+    `bom_lead` vira True/False. `prioridade` e `motivo` ficam como o operador escreveu.
+
+    Raises:
+        ValueError: falta uma coluna, ou `bom_lead` não é "sim" nem "não".
+    """
+    colunas = ["lead_id", "bom_lead", "prioridade", "motivo"]
+    gabarito = pd.read_csv(caminho, sep=";", dtype=str, encoding="utf-8-sig", keep_default_na=False)
+
+    ausentes = [coluna for coluna in colunas if coluna not in gabarito.columns]
+    if ausentes:
+        raise ValueError(f"O gabarito '{caminho}' não tem as colunas: {', '.join(ausentes)}.")
+
+    gabarito = gabarito[colunas].apply(lambda coluna: coluna.str.strip())
+    gabarito = gabarito[gabarito["lead_id"] != ""]  # o Excel deixa linhas vazias no fim do arquivo
+
+    respostas = gabarito["bom_lead"].str.lower().map({"sim": True, "não": False, "nao": False})
+    if respostas.isna().any():
+        invalidos = gabarito.loc[respostas.isna(), "lead_id"].tolist()
+        raise ValueError(
+            f"No gabarito '{caminho}', a coluna bom_lead precisa ser 'sim' ou 'não'. "
+            f"Leads com outro valor: {', '.join(invalidos)}."
+        )
+    gabarito["bom_lead"] = respostas.astype(bool)
+    return gabarito.reset_index(drop=True)
