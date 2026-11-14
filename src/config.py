@@ -8,7 +8,7 @@ load_dotenv()  # lê o arquivo .env da pasta do projeto
 
 PROVEDOR = "groq"
 MODELO = os.getenv("LLM_MODELO", "openai/gpt-oss-120b")
-VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v1")
+VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v2")  # v2 é a versão final, escolhida na Fase 6
 
 
 def chave_da_llm() -> str:

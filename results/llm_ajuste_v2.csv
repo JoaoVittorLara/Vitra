@@ -1,0 +1,11 @@
+﻿lead_id;empresa;categoria;bom_lead;prioridade;motivo
+L38469afeb8;Padaria Aurora Dourada;Padaria;sim;1;Regra 2: possui redes sociais (Instagram, Facebook)
+Lb9b79e0396;Patas Felizes Pet Center;Pet shop;sim;1;Regra 2 aplicada: tem redes sociais (Instagram, Facebook, LinkedIn) e nota 4.9, portanto lead válido
+L370d446c19;Clínica Odontológica Sorriso Pleno;Clínica odontológica;sim;1;Regra 2: lead tem redes sociais (Instagram, Facebook, LinkedIn) e nota 4.9, portanto vale a pena entrar em contato.
+Lc72f5b8325;Barbearia do Tonho;Barbearia;sim;3;"Regra 4: só WhatsApp, sem rede social e sem site próprio; lead tem 1 canal"
+Lff698e2a24;Restaurante Sabor da Serra;Restaurante;sim;2;Regra 2: lead tem rede social (Facebook)
+L1cf86c3ab8;Auto Center Pistão;Oficina mecânica;sim;1;Regra 2: tem rede social (Facebook) e nota 4.1, lead válido.
+L36e90dc6f7;Studio Funcional Pulso;Academia;sim;2;Regra 2: possui rede social (Instagram) e site é só rede social, nota 4.9
+L590da2167e;Escritório Jurídico Alvorada;Escritório de advocacia;não;3;Regra 1: nota ausente ou abaixo de 4,0, lead não vale
+L8572ca3ba4;Salão Espelho Meu;Salão de beleza;sim;2;Regra 2: lead tem rede social (Instagram).
+L8fb4221e67;Madeireira Pau Brasil;Loja de materiais de construção;não;3;Regra 1: nota 3.8 abaixo de 4,0, lead não vale

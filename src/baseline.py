@@ -1,9 +1,8 @@
-"""Baseline: dá um veredito para cada lead com regras simples, sem LLM.
+"""Baseline: dá um veredito para cada lead com regras, sem LLM.
 
-As regras seguem os critérios da tarefa:
-  prioridade 1: negócio ativo e bem avaliado, sem site próprio;
-  prioridade 2: bom negócio com presença digital fraca ou incompleta;
-  prioridade 3: baixa chance, porque já tem boa presença digital ou mostra pouca atividade.
+Há dois conjuntos de regras:
+  classificar: o baseline simples, escrito antes de ouvir o especialista ("sem site próprio = bom lead").
+  classificar_regras_do_operador: as regras que o operador ditou, as mesmas do prompt v2.
 """
 
 from pathlib import Path
@@ -30,9 +29,32 @@ def classificar(lead) -> dict:
     return {"bom_lead": True, "prioridade": 2, "motivo": "Sem site próprio, com atividade moderada."}
 
 
-def classificar_leads(leads: pd.DataFrame) -> pd.DataFrame:
-    """Devolve um veredito por lead, com lead_id, empresa e categoria."""
-    vereditos = pd.DataFrame([classificar(lead) for lead in leads.to_dict("records")], index=leads.index)
+def classificar_regras_do_operador(lead) -> dict:
+    """As regras que o operador ditou, da experiência dele em prospecção, na ordem em que valem.
+
+    São as mesmas regras do prompt v2. Servem para comparar: o critério do especialista
+    escrito em código contra o mesmo critério entregue à LLM em texto.
+    """
+    site_proprio = lead["tem_site"] and not lead["site_so_rede_social"]
+    instagram = lead["tem_instagram"] or lead["site_so_rede_social"]
+    rede_social = instagram or lead["tem_facebook"] or lead["tem_linkedin"]
+    canais = sum(
+        map(bool, [site_proprio, lead["tem_whatsapp"], lead["tem_email"], instagram, lead["tem_facebook"], lead["tem_linkedin"]])
+    )
+
+    if pd.isna(lead["nota"]) or lead["nota"] < NOTA_BOA:
+        return {"bom_lead": False, "prioridade": 3, "motivo": "Nota abaixo de 4,0 ou sem nota."}
+    if rede_social or site_proprio:
+        origem = "Tem rede social" if rede_social else "Tem site próprio e outros canais"
+        return {"bom_lead": True, "prioridade": 1 if canais >= 3 else 2, "motivo": f"{origem}, com {canais} canais de contato."}
+    if lead["tem_whatsapp"]:
+        return {"bom_lead": True, "prioridade": 3, "motivo": "Só WhatsApp: vale entrar em contato, com chance baixa."}
+    return {"bom_lead": False, "prioridade": 3, "motivo": "Sem WhatsApp, sem rede social e sem site próprio."}
+
+
+def classificar_leads(leads: pd.DataFrame, regra=classificar) -> pd.DataFrame:
+    """Devolve um veredito por lead, com lead_id, empresa e categoria. `regra` escolhe o conjunto de regras."""
+    vereditos = pd.DataFrame([regra(lead) for lead in leads.to_dict("records")], index=leads.index)
     return pd.concat([leads[["lead_id", "empresa", "categoria"]], vereditos], axis=1)
 
 

@@ -112,7 +112,10 @@ if __name__ == "__main__":
     parte = leads[leads["lead_id"].isin(gabarito["lead_id"])]
     nome_llm = f"Classificador LLM (prompt {config.VERSAO_PROMPT})"
     comparacoes = {
-        "Baseline": comparar(baseline.classificar_leads(parte), gabarito),
+        "Baseline simples": comparar(baseline.classificar_leads(parte), gabarito),
+        "Regras do operador em código": comparar(
+            baseline.classificar_leads(parte, baseline.classificar_regras_do_operador), gabarito
+        ),
         nome_llm: comparar(llm.classificar_leads(parte), gabarito),
     }
 
