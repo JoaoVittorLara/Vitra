@@ -16,6 +16,9 @@ __pycache__/
 data/real/
 cache/
 
+# Gabarito: vereditos escritos pelo operador, ficam só na máquina
+data/gabarito_*.csv
+
 # Chave salva pela tela de configuração (Fase 9)
 config/settings.local.json
 
