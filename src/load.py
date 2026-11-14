@@ -1,0 +1,68 @@
+"""Lê o CSV exportado pelo Prospecta e devolve só os dados que podem ir à LLM."""
+
+import hashlib
+
+import pandas as pd
+
+# Coluna do CSV do Prospecta -> nome usado no projeto.
+COLUNAS = {
+    "Empresa": "empresa",
+    "Categoria": "categoria",
+    "Tipo de telefone": "tipo_telefone",
+    "Bairro": "bairro",
+    "Cidade": "cidade",
+    "UF": "uf",
+    "Nota": "nota",
+    "Avaliações": "avaliacoes",
+}
+
+# Colunas de contato que viram sim/não: o projeto sabe que o canal existe, mas não guarda o contato.
+PRESENCA = {
+    "Site": "tem_site",
+    "WhatsApp": "tem_whatsapp",
+    "E-mail": "tem_email",
+    "Instagram": "tem_instagram",
+    "Facebook": "tem_facebook",
+    "LinkedIn": "tem_linkedin",
+}
+
+# Um "site" com um destes endereços é só um perfil de rede social, não um site próprio.
+REDES_SOCIAIS = ("instagram.com", "facebook.com", "linktr.ee", "wa.me")
+
+
+def carregar_leads(caminho) -> pd.DataFrame:
+    """Lê o CSV do Prospecta e devolve um lead por linha, sem colunas de contato.
+
+    Raises:
+        FileNotFoundError: o arquivo não existe.
+        ValueError: o CSV não tem as colunas do Prospecta.
+    """
+    bruto = pd.read_csv(caminho, sep=";", dtype=str, encoding="utf-8-sig", keep_default_na=False)
+
+    obrigatorias = [*COLUNAS, *PRESENCA, "Endereço"]
+    ausentes = [coluna for coluna in obrigatorias if coluna not in bruto.columns]
+    if ausentes:
+        raise ValueError(
+            f"O arquivo '{caminho}' não parece ser um CSV do Prospecta. "
+            f"Colunas ausentes: {', '.join(ausentes)}. "
+            "O CSV precisa usar ';' como separador."
+        )
+
+    bruto = bruto.apply(lambda coluna: coluna.str.strip())
+    leads = bruto[list(COLUNAS)].rename(columns=COLUNAS)
+
+    # O Prospecta grava a nota com vírgula decimal ("4,7"). Nota vazia vira NaN.
+    leads["nota"] = pd.to_numeric(leads["nota"].str.replace(",", "."), errors="coerce")
+    leads["avaliacoes"] = pd.to_numeric(leads["avaliacoes"], errors="coerce").fillna(0).astype(int)
+
+    for origem, destino in PRESENCA.items():
+        leads[destino] = bruto[origem] != ""
+    site = bruto["Site"].str.lower()
+    leads["site_so_rede_social"] = site.apply(lambda url: any(rede in url for rede in REDES_SOCIAIS))
+
+    # O CSV não tem identificador. O endereço entra só no hash e não fica no resultado.
+    chave = bruto["Empresa"] + "|" + bruto["Endereço"] + "|" + bruto["Cidade"]
+    leads.insert(0, "lead_id", [hashlib.sha1(texto.encode("utf-8")).hexdigest()[:10] for texto in chave])
+
+    # A mesma empresa exportada duas vezes conta como um lead só.
+    return leads.drop_duplicates("lead_id").reset_index(drop=True)
