@@ -1,0 +1,44 @@
+# Créditos e atribuição
+
+Esta página lista quem fez o quê no Vitra e as licenças dos componentes de terceiros.
+
+## Autor
+
+O Vitra é feito por [JoaoVittorLara](https://github.com/JoaoVittorLara). O autor definiu o critério de qualificação, escreveu o gabarito e tomou as decisões do projeto.
+
+## Fonte dos dados: o Prospecta
+
+O Vitra lê o CSV que o Prospecta exporta. O Prospecta tem três camadas, todas sob licença MIT:
+
+| Camada | Autor | Repositório |
+| --- | --- | --- |
+| Painel em português (Prospecta) | herbertcarnaubadesouza | [google-maps-claude-kit-sales](https://github.com/herbertcarnaubadesouza/google-maps-claude-kit-sales) |
+| Kit em que o painel se baseia | Mahan (Mahanaicoach) | [google-maps-scraper-kit](https://github.com/Mahanaicoach/google-maps-scraper-kit) |
+| Motor de coleta do Google Maps | Georgios Komninos (gosom) | [google-maps-scraper](https://github.com/gosom/google-maps-scraper) |
+
+O Vitra não usa código desses projetos. Ele só lê o arquivo CSV que o painel exporta. Por isso este repositório não reproduz as licenças deles. Os créditos existem por cortesia e para deixar a origem dos dados clara.
+
+## Modelo e serviço
+
+- **Serviço:** [Groq](https://console.groq.com), que executa o modelo.
+- **Modelo:** `openai/gpt-oss-120b`, da OpenAI, sob licença Apache 2.0.
+
+## Bibliotecas
+
+| Biblioteca | Licença |
+| --- | --- |
+| [pandas](https://pandas.pydata.org) | BSD-3-Clause |
+| [pydantic](https://docs.pydantic.dev) | MIT |
+| [python-dotenv](https://github.com/theskumar/python-dotenv) | BSD-3-Clause |
+| [groq](https://pypi.org/project/groq/) | Apache-2.0 |
+| [pytest](https://docs.pytest.org) | MIT |
+
+As licenças vêm dos metadados dos pacotes instalados, em 13/11/2026. As dependências dessas bibliotecas estão em `requirements.txt`.
+
+## Selos
+
+Os selos do README vêm do serviço [shields.io](https://shields.io).
+
+## Ferramentas de desenvolvimento
+
+O código foi escrito com o [Claude Code](https://claude.com/claude-code), da Anthropic, sob a direção do autor. A linha `Co-Authored-By` dos commits registra esse uso.
