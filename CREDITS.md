@@ -35,6 +35,28 @@ O Vitra não usa código desses projetos. Ele só lê o arquivo CSV que o painel
 
 As licenças vêm dos metadados dos pacotes instalados, em 13/11/2026. As dependências dessas bibliotecas estão em `requirements.txt`.
 
+### Interface web
+
+| Biblioteca | Licença |
+| --- | --- |
+| [FastAPI](https://fastapi.tiangolo.com) | MIT |
+| [Starlette](https://www.starlette.io) (usada pelo FastAPI) | BSD-3-Clause |
+| [uvicorn](https://www.uvicorn.org) | BSD-3-Clause |
+| [python-multipart](https://pypi.org/project/python-multipart/) | Apache-2.0 |
+
+As licenças vêm dos metadados dos pacotes instalados, em 15/11/2026. A tela em si usa HTML, CSS e JavaScript puros, sem biblioteca.
+
+## Fontes e logo
+
+| Item | Origem | Licença |
+| --- | --- | --- |
+| Plus Jakarta Sans | [Google Fonts](https://fonts.google.com/specimen/Plus+Jakarta+Sans), de Tokotype | SIL Open Font License 1.1 |
+| Newsreader | [Google Fonts](https://fonts.google.com/specimen/Newsreader), de Production Type | SIL Open Font License 1.1 |
+| JetBrains Mono | [Google Fonts](https://fonts.google.com/specimen/JetBrains+Mono), de JetBrains | SIL Open Font License 1.1 |
+| Logo e direção visual do Vitra | Fornecidos pelo autor do projeto | Definida pelo autor |
+
+As três fontes não ficam no repositório. A tela as carrega do Google Fonts ao abrir. A licença de cada uma foi conferida no repositório oficial dela, em 15/11/2026.
+
 ## Selos
 
 Os selos do README vêm do serviço [shields.io](https://shields.io).

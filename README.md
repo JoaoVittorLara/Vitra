@@ -14,9 +14,13 @@
   <img alt="pydantic" src="https://img.shields.io/badge/pydantic-334155?style=flat-square&logo=pydantic&logoColor=white">
   <img alt="pytest" src="https://img.shields.io/badge/pytest-334155?style=flat-square&logo=pytest&logoColor=white">
   <img alt="Groq, modelo gpt-oss-120b" src="https://img.shields.io/badge/Groq-gpt--oss--120b-334155?style=flat-square">
+  <img alt="FastAPI" src="https://img.shields.io/badge/FastAPI-334155?style=flat-square&logo=fastapi&logoColor=white">
+  <img alt="HTML" src="https://img.shields.io/badge/HTML-334155?style=flat-square&logo=html5&logoColor=white">
+  <img alt="CSS" src="https://img.shields.io/badge/CSS-334155?style=flat-square&logo=css&logoColor=white">
+  <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 13/11/2026, com Python 3.14.7 no Windows 11. 60 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 15/11/2026, com Python 3.14.7 no Windows 11. 76 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -25,6 +29,7 @@ Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá
 | Objetivo | Comece aqui |
 | --- | --- |
 | Rodar em poucos minutos, sem chave | [Como executar](#como-executar) |
+| Usar uma tela, sem o terminal | [Interface web](#interface-web) |
 | Ver o resultado da avaliação | [Resultados](#resultados) |
 | Entender o critério de qualificação | [As regras do especialista](#as-regras-do-especialista) |
 | Saber o que vai para a LLM | [O que vai para a LLM e o que não vai](#o-que-vai-para-a-llm-e-o-que-não-vai) |
@@ -158,6 +163,7 @@ Com um critério de 5 regras, o modo `regras` faz o mesmo trabalho de graça. O 
 - **O gabarito não está no repositório.** Para reproduzir as métricas, escreva `data/gabarito_ajuste.csv` e `data/gabarito_teste.csv` com as colunas `lead_id`, `bom_lead` (`sim` ou `não`), `prioridade` e `motivo`.
 - **Um provedor só.** O projeto usa o Groq. Para trocar, altere `src/config.py` e `src/llm.py`.
 - **Testado só no Windows 11.** O código é Python puro e deve rodar em Linux e macOS, mas ninguém conferiu.
+- **A tela pede as fontes ao Google Fonts ao abrir.** Isso atrasa a primeira renderização em cerca de 1 segundo. O comportamento sem internet não foi testado.
 - **O CSV é entrada não confiável.** Os campos de texto (categoria, bairro e cidade) vão à LLM. Um CSV feito de má-fé pode tentar influenciar o veredito. A validação limita a resposta ao formato do veredito, mas não impede um veredito errado. Não há teste contra esse caso. Veja [SECURITY.md](SECURITY.md).
 
 ## Custo
@@ -176,7 +182,7 @@ O Vitra não coleta dados. Ele lê o CSV que o Prospecta exporta. A coleta no Go
 - **LGPD.** Nome, telefone e e-mail de uma empresa individual podem ser dados pessoais. Use para contato comercial legítimo e atenda ao pedido de quem quiser sair da lista. Isto não é aconselhamento jurídico.
 - **A LLM só recebe dados sem contato.** O CSV ranqueado também não traz contato. Ele fica ao lado do CSV de entrada.
 - **O ranking é uma lista para verificar.** Quem vende decide quem ligar.
-- **Respeite os limites da chave.** A chave gratuita aceita 1.000 pedidos por dia e 8.000 tokens por minuto. A interface vai mostrar esse aviso.
+- **Respeite os limites da chave.** A chave gratuita aceita 1.000 pedidos por dia e 8.000 tokens por minuto. A interface mostra esse aviso.
 
 ## Perguntas frequentes
 
@@ -240,7 +246,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 60 testes não chamam a API: eles usam um cliente simulado.
+Os 76 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -249,11 +255,39 @@ python -m src.evaluate ajuste
 python -m src.evaluate teste --final
 ```
 
+## Interface web
+
+Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
+
+**Para abrir:** dê dois cliques em `iniciar.bat` (Windows) ou rode `python api.py`. A tela abre em `http://127.0.0.1:8000`. Para parar, feche a janela do terminal.
+
+**As quatro etapas:**
+
+1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo". A tela lista as colunas e risca as de contato.
+2. **Modo e chave.** Escolha entre LLM e regras. No modo LLM, cole a chave do Groq, a menos que o `.env` já tenha uma.
+3. **Classificar.** A tela mostra o progresso de cada lead e quantos vieram do cache.
+4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Filtre por prioridade e abra um lead para ver os dados que a LLM recebeu. Baixe o CSV ranqueado.
+
+**Como usar o teclado:** Tab entre os controles, as setas para cima e para baixo entre os leads, Esc para fechar o detalhe e Ctrl+Enter para classificar.
+
+**O que a tela garante:**
+
+- O servidor só aceita conexões da própria máquina (`127.0.0.1`).
+- A chave digitada vale para um pedido. O servidor não a grava nem a devolve.
+- As colunas de contato do CSV não vão para a LLM.
+- O texto do CSV aparece como texto. Ele nunca vira HTML.
+- O modo LLM mostra o limite da chave gratuita: 1.000 pedidos por dia e 8.000 tokens por minuto.
+
+**O que a tela não faz:** calcular acurácia. Um CSV qualquer não tem gabarito. As métricas continuam na linha de comando.
+
 <details>
 <summary><strong>Estrutura do repositório</strong></summary>
 
 ```
 Vitra/
+├── api.py                              API da interface web
+├── iniciar.bat                         abre a interface com dois cliques
+├── web/                                a tela: index.html, style.css e app.js
 ├── data/
 │   ├── leads_ficticios.csv             30 leads inventados, no formato do Prospecta
 │   └── leads_ficticios_ranqueado.csv   exemplo de saída
@@ -268,7 +302,7 @@ Vitra/
 │   ├── evaluate.py                     calcula as métricas
 │   ├── config.py                       único arquivo que lê o modelo e a chave
 │   └── cli.py                          linha de comando
-├── tests/                              60 testes
+├── tests/                              76 testes
 ├── results/                            métricas e vereditos de cada execução
 ├── .env.example                        modelo do arquivo de chaves
 ├── requirements.txt                    versões das bibliotecas

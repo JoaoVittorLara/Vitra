@@ -7,6 +7,7 @@ Esta página diz como corrigir um erro ou propor uma mudança no Vitra.
 - **Rode os testes antes de abrir o pull request.** Execute `python -m pytest tests -q`. Todos devem passar.
 - **Escreva um teste para cada comportamento novo.** Os testes não chamam a API real. Use um cliente simulado e uma pasta temporária para o cache.
 - **Mantenha a lógica em `src/`.** A linha de comando e a interface só chamam funções de `src/`.
+- **Mantenha a tela simples.** A pasta `web/` usa HTML, CSS e JavaScript puros, sem biblioteca e sem etapa de build. Todo texto que vem do CSV entra na tela com `textContent`, nunca como HTML.
 - **Use Python 3.11 ou superior.** Só adicione uma dependência nova com um bom motivo, e atualize o `requirements.txt`.
 - **Registre o motivo de uma mudança no critério.** Mudar o prompt final (v3) ou as regras muda as métricas. Ajuste o prompt só com o conjunto de ajuste. O conjunto de teste serve só para medir.
 - **Envie mudanças do Prospecta ao repositório dele.** Este projeto só lê o CSV que o Prospecta exporta.

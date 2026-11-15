@@ -77,6 +77,16 @@ def _cliente_groq() -> Groq:
     return Groq(api_key=config.chave_da_llm(), max_retries=6, timeout=60)
 
 
+def cliente_com_chave(chave: str) -> Groq:
+    """Cria um cliente com a chave que o usuário digitou na tela. A chave não é gravada em lugar nenhum."""
+    return Groq(api_key=chave, max_retries=6, timeout=60)
+
+
+def veio_do_cache(lead, pasta_cache: Path = RAIZ / "cache") -> bool:
+    """Diz se o veredito deste lead já está no cache, ou seja, se classificar não vai chamar a API."""
+    return _arquivo_de_cache(dados_para_llm(lead), ler_prompt(config.VERSAO_PROMPT), pasta_cache).is_file()
+
+
 def perguntar_a_llm(dados: dict, prompt: str, cliente=None) -> Veredito:
     """Envia os dados de um lead à LLM e devolve a resposta já validada. Não conhece o cache.
 

@@ -42,8 +42,9 @@ def carregar_leads(caminho) -> pd.DataFrame:
     obrigatorias = [*COLUNAS, *PRESENCA, "Endereço"]
     ausentes = [coluna for coluna in obrigatorias if coluna not in bruto.columns]
     if ausentes:
+        nome = getattr(caminho, "name", caminho)  # a interface envia o arquivo em memória, com o nome original
         raise ValueError(
-            f"O arquivo '{caminho}' não parece ser um CSV do Prospecta. "
+            f"O arquivo '{nome}' não parece ser um CSV do Prospecta. "
             f"Colunas ausentes: {', '.join(ausentes)}. "
             "O CSV precisa usar ';' como separador."
         )

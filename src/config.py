@@ -11,6 +11,11 @@ MODELO = os.getenv("LLM_MODELO", "openai/gpt-oss-120b")
 VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v3")  # v3 é a versão final: as regras do v2 e um motivo mais natural
 
 
+def tem_chave() -> bool:
+    """Diz se há uma chave no .env, sem revelar a chave."""
+    return bool(os.getenv("GROQ_API_KEY", "").strip())
+
+
 def chave_da_llm() -> str:
     """Devolve a chave do provedor. A chave vem só do .env, nunca do código."""
     chave = os.getenv("GROQ_API_KEY", "").strip()

@@ -9,7 +9,7 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - Uma chave de API (`GROQ_API_KEY` ou `PAGESPEED_API_KEY`) em um arquivo, em um commit ou em uma mensagem de erro.
 - Um caminho de código que envia à LLM o nome, o telefone, o e-mail ou um link de um lead. A lista dos campos enviados é `CAMPOS_PARA_LLM`, em `src/llm.py`.
 - Um lead real, um gabarito ou um arquivo de cache dentro do repositório.
-- Na interface web, quando ela existir: um servidor que escuta fora de `127.0.0.1`, ou uma tela que devolve a chave inteira ao navegador.
+- Na interface web: um servidor que escuta fora de `127.0.0.1`, uma resposta que devolve a chave ao navegador, ou texto do CSV que vira HTML na tela.
 
 ## Como o projeto protege os dados
 
@@ -18,6 +18,15 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - Dados reais ficam em `data/real/`, o cache em `cache/` e o gabarito em `data/gabarito_*.csv`. Os três estão fora do Git.
 - Os testes não chamam a API real.
 - Antes de cada commit, o conteúdo de cada arquivo é lido e examinado em busca de chaves, contatos e caminhos da máquina. O autor aprova a lista de arquivos antes do commit.
+
+## Como a interface web protege os dados
+
+- O servidor escuta só em `127.0.0.1`. Outra máquina da rede não consegue abrir a tela.
+- A chave digitada na tela vale para um pedido. O servidor não a grava, não a registra em log e não a devolve em nenhuma resposta.
+- O erro da API chega à tela como uma frase do projeto. O texto bruto do erro nunca é repetido, porque ele poderia conter dados da chave.
+- O arquivo enviado tem limite de 5 MB. Um arquivo maior, de outro formato ou sem leads recebe uma mensagem de erro clara.
+- Todo texto do CSV entra na tela como texto, nunca como HTML. Os testes de navegador usaram um CSV com `<img onerror>`, `<script>` e `<svg onload>` na empresa, na categoria e no bairro. Nada executou.
+- As colunas de contato não vão para a LLM, e a tela não as mostra.
 
 ## Se a sua chave vazar
 
@@ -28,6 +37,8 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 ## Limites conhecidos
 
 - **O CSV é entrada não confiável.** Os campos de texto (categoria, bairro e cidade) vão à LLM. Um CSV feito de má-fé pode tentar influenciar o veredito. A validação limita a resposta ao formato do veredito, mas não impede um veredito errado. Não há teste contra esse ataque. Use só CSVs que você mesmo exportou.
+- **O CSV ranqueado não neutraliza fórmulas.** O texto do CSV de entrada (empresa, categoria, bairro e cidade) vai para o CSV de saída. Uma célula que comece com `=`, `+`, `-` ou `@` pode virar fórmula quando alguém abre o arquivo no Excel. Use só CSVs que você mesmo exportou.
+- **A tela pede as fontes ao Google Fonts ao abrir.** Isso expõe ao Google o endereço IP de quem abre a tela. Nenhum dado de lead vai junto.
 - **O cache guarda vereditos em texto simples.** Ele não tem dado de contato, mas tem a categoria e a cidade de cada lead. Mantenha a pasta `cache/` fora do Git, como o `.gitignore` já faz.
 
 ## Onde reportar

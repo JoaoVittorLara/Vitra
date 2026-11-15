@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vitra — Qualificador de leads</title>
+<link rel="stylesheet" href="vitra-tokens.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <aside class="side" aria-label="Etapas da classificação">
+    <img class="logo" src="assets/vitra-logo-transparente.png" alt="Vitra">
+
+    <ol class="steps" id="etapas">
+      <li class="stp" data-etapa="1"><span class="c" aria-hidden="true">1</span><div><b>Enviar CSV</b><small></small></div></li>
+      <li class="stp" data-etapa="2"><span class="c" aria-hidden="true">2</span><div><b>Modo e chave</b><small></small></div></li>
+      <li class="stp" data-etapa="3"><span class="c" aria-hidden="true">3</span><div><b>Classificar</b><small></small></div></li>
+      <li class="stp" data-etapa="4"><span class="c" aria-hidden="true">4</span><div><b>Revisar e baixar</b><small></small></div></li>
+    </ol>
+
+    <section class="card" aria-labelledby="t-arquivo">
+      <h2 class="eyebrow" id="t-arquivo">1 · Arquivo</h2>
+      <div class="drop" id="drop">
+        <p>Arraste aqui o CSV do Prospecta.</p>
+        <div class="drop-acoes">
+          <input type="file" id="arquivo" accept=".csv,text/csv" class="so-leitor">
+          <label class="btn btn-sec" for="arquivo">Escolher arquivo</label>
+          <button type="button" class="btn btn-ter" id="exemplo">Usar dados de exemplo</button>
+        </div>
+      </div>
+      <div id="resumo-arquivo" hidden>
+        <div class="file"><div class="ic" aria-hidden="true">CSV</div><div><b id="arq-nome"></b><small id="arq-conta"></small></div></div>
+        <div class="cols" id="arq-colunas"></div>
+        <p class="cols-note">Riscadas: não saem do seu computador. Com "sim/não": a LLM só sabe se o canal existe.</p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="t-modo">
+      <h2 class="eyebrow" id="t-modo">2 · Modo e chave</h2>
+      <fieldset class="modo">
+        <legend class="so-leitor">Classificador</legend>
+        <label><input type="radio" name="classificador" value="llm" checked><span>LLM</span></label>
+        <label><input type="radio" name="classificador" value="regras"><span>Regras</span></label>
+      </fieldset>
+      <p class="nota" id="nota-modo"></p>
+      <div class="field" id="bloco-chave">
+        <label for="chave">Chave do Groq</label>
+        <input type="password" id="chave" autocomplete="off" spellcheck="false" aria-describedby="nota-chave">
+        <small id="nota-chave">O servidor não salva a chave.</small>
+      </div>
+      <div class="aviso cuidado" id="aviso-limites"></div>
+    </section>
+
+    <section class="run" aria-labelledby="t-classificar">
+      <h2 class="eyebrow" id="t-classificar">3 · Classificar</h2>
+      <div class="prog-l"><span id="prog-rotulo"></span><span id="prog-conta"></span></div>
+      <progress id="prog" value="0" max="1" aria-labelledby="t-classificar"></progress>
+      <div class="aviso cuidado" id="aviso-espera" hidden></div>
+      <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
+      <button type="button" class="btn btn-pri" id="classificar" disabled>Classificar <span class="kbd" aria-hidden="true">Ctrl ↵</span></button>
+    </section>
+  </aside>
+
+  <main class="main">
+    <div class="top">
+      <div>
+        <h1 id="titulo">Qualificador de leads</h1>
+        <div class="sub" id="sub">Envie um CSV para começar.</div>
+      </div>
+      <button type="button" class="btn btn-pri" id="baixar" hidden>Baixar CSV ranqueado</button>
+    </div>
+
+    <section class="vazio" id="vazio">
+      <h2>Comece pelo arquivo</h2>
+      <p>Envie o CSV que o Prospecta exporta: 21 colunas, separadas por ponto e vírgula.</p>
+      <p>O Vitra remove telefone, e-mail e links antes de classificar. O ranking sai com um veredito e um motivo para cada lead.</p>
+      <p>Sem um CSV agora? Use os dados de exemplo: são 30 empresas fictícias.</p>
+    </section>
+
+    <div id="resultado" hidden>
+      <div class="metrics" id="metricas"></div>
+      <div class="bar" id="filtros" role="group" aria-label="Filtrar leads"></div>
+      <div class="tbl-wrap">
+        <table>
+          <caption class="so-leitor">Leads ranqueados. Selecione um lead para ver o motivo.</caption>
+          <thead><tr id="cabecalho"></tr></thead>
+          <tbody id="linhas"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <aside class="det" id="det" aria-label="Detalhe do lead"></aside>
+</div>
+
+<p class="so-leitor" role="status" id="status"></p>
+<script src="app.js"></script>
+</body>
+</html>

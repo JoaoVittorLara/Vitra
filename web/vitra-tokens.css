@@ -1,0 +1,67 @@
+/* ==========================================================
+   VITRA — Design tokens
+   Copie este bloco para web/style.css (sem build, sem libs).
+   ========================================================== */
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+:root {
+  /* --- Marca (decidida) --- */
+  --vinho:        #73031C;
+  --bege:         #ECD3B5;
+  --preto:        #000000;
+
+  /* --- Escala vinho (derivada) --- */
+  --vinho-900:    #2A0109;
+  --vinho-800:    #3F020F;
+  --vinho-700:    #560216;
+  --vinho-600:    #73031C; /* marca */
+  --vinho-500:    #8E1530;
+  --vinho-400:    #A93A50;
+
+  /* --- Escala bege (derivada) --- */
+  --bege-50:      #FAF3EA;
+  --bege-100:     #F4E5D2;
+  --bege-200:     #ECD3B5; /* marca */
+  --bege-300:     #D6B892;
+  --bege-400:     #B39573;
+  --bege-500:     #8A7259;
+
+  /* --- Superfícies (preto quente) --- */
+  --fundo:        #0A0607;
+  --superficie-1: #130C0E;
+  --superficie-2: #1C1215;
+  --superficie-3: #26191C;
+  --linha:        rgba(236, 211, 181, 0.12);
+  --linha-forte:  rgba(236, 211, 181, 0.24);
+
+  /* --- Texto --- */
+  --texto:        #ECD3B5;
+  --texto-2:      #B39573;
+  --texto-3:      #7A6553;
+
+  /* --- Semânticas --- */
+  --positivo:     #A8BF8A; /* bom_lead = sim */
+  --atencao:      #E3A857; /* CUIDADO / rate limit */
+  --erro:         #F08A7A; /* ATENÇÃO / falha */
+  --info:         #9DB4C9; /* cache / neutro */
+
+  /* --- Tipografia --- */
+  --font-ui:      'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-voz:     'Newsreader', Georgia, serif;
+  --font-dado:    'JetBrains Mono', ui-monospace, monospace;
+
+  /* --- Espaço (base 4) --- */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+  --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
+
+  /* --- Raio --- */
+  --r-sm: 4px; --r-md: 8px; --r-lg: 14px; --r-pill: 999px;
+
+  /* --- Sombra (o preto cria profundidade) --- */
+  --sombra-1: 0 1px 0 rgba(236,211,181,.05) inset, 0 1px 2px rgba(0,0,0,.6);
+  --sombra-2: 0 1px 0 rgba(236,211,181,.06) inset, 0 12px 32px -8px rgba(0,0,0,.8);
+
+  /* --- Movimento --- */
+  --ease: cubic-bezier(.2,.7,.2,1);
+  --dur-1: 120ms; --dur-2: 220ms;
+}

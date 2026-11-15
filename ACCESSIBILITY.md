@@ -18,21 +18,46 @@ O projeto busca ser utilizável por todos, inclusive por quem usa leitor de tela
 - **Planilha:** Excel, LibreOffice Calc e Google Sheets. O CSV usa `;` como separador, UTF-8 com BOM e vírgula decimal, que é o formato do Prospecta. Ele abre direto no Excel em português. Em outra configuração regional, escolha o separador `;` ao importar.
 - **Leitores de tela:** não foram testados.
 
-## Interface web (planejada)
+## Interface web
 
-A interface web ainda não existe. Ela é a Fase 9 do projeto. Estes são os compromissos para ela. O autor confere cada item quando a interface existir e atualiza esta página com o resultado.
+A interface web existe desde a Fase 9. O autor conferiu cada compromisso em um navegador sem janela, em 15/11/2026. Isto vale para a tela, e não para o terminal.
 
-- Navegação completa pelo teclado: Tab entre os controles, as setas para cima e para baixo entre os leads, Esc para fechar o detalhe.
-- Foco sempre visível.
-- Contraste: o texto pequeno usa só as cores com contraste de 7:1 ou mais sobre o fundo. A cor de texto atenuada, com 3,66:1, não é usada em texto pequeno.
-- Status e prioridade em texto ou número, além da cor: "sim", "não", "P1", "P2" e "P3".
-- Respeito à preferência de movimento reduzido do sistema.
-- Rótulo visível em cada campo. O campo da chave é do tipo senha, com rótulo.
-- Ampliação de 200% sem perder conteúdo.
+| Compromisso | Resultado |
+| --- | --- |
+| Tudo pelo teclado | Cumprido. Tab entre os controles, as setas para cima e para baixo entre os leads, Esc fecha o detalhe e Ctrl+Enter classifica. Testado. |
+| Foco sempre visível | Cumprido. Contorno de 2 px, com contraste de 10,24:1 a 10,68:1. |
+| Status e prioridade além da cor | Cumprido. A tela escreve "bom lead", "descartar", "P1", "P2", "P3", "concorda" e "diverge". O modo escolhido leva um "✓". |
+| Rótulo em cada campo | Cumprido. O campo da chave é do tipo senha, com rótulo. Os botões têm texto. A tabela tem legenda e cabeçalhos de coluna. |
+| Erros e avisos em texto | Cumprido. O erro usa `role="alert"`. O lead selecionado é anunciado por uma frase curta numa região de status. |
+| Ampliação de 200% | Cumprido. Abaixo de 1180 px, os painéis empilham. Testado em 720 px (equivale a 200% em uma tela de 1440 px) e em 390 px, sem rolagem horizontal da página e com o nome do lead legível. |
+| Movimento reduzido | Implementado no CSS, que desliga animações e transições. Não foi testado com a preferência ligada. |
+| Contraste de 7:1 | **Não cumprido.** O compromisso inicial era mais rígido do que o nível AA. A medida ficou em AA: o menor valor é 5,76:1, contra o mínimo de 4,5:1. |
+
+### Contraste medido
+
+Fórmula do WCAG, com a transparência dos fundos incluída.
+
+| Par | Razão | Mínimo |
+| --- | --- | --- |
+| Texto principal sobre o fundo | 13,96:1 | 4,5:1 |
+| Texto secundário sobre o fundo | 7,16:1 | 4,5:1 |
+| Texto secundário sobre a superfície mais clara | 6,03:1 | 4,5:1 |
+| Bege sobre vinho (botão e selo P1) | 8,27:1 | 4,5:1 |
+| Selo "bom lead" (verde) | 7,70:1 a 8,85:1 | 4,5:1 |
+| Aviso CUIDADO, texto e rótulo | 7,82:1 a 12,94:1 | 4,5:1 |
+| Aviso ATENÇÃO, texto e rótulo | 6,66:1 a 11,89:1 | 4,5:1 |
+| Menor valor medido: selo "descartar" sobre a linha selecionada | 5,76:1 | 4,5:1 |
+| Borda do campo da chave | 3,66:1 | 3:1 |
+
+A medição encontrou uma falha, que foi corrigida: a borda do campo da chave tinha 1,74:1.
 
 ## Limitações conhecidas
 
 - Os selos do README são decorativos. O conteúdo deles se repete no texto.
+- Com um ranking na tela, as setas para cima e para baixo selecionam leads e não rolam a página. Use Tab ou a roda do mouse para rolar.
+- Na tela, os títulos do painel esquerdo vêm antes do título principal na ordem da página.
+- O nome do lead na tabela tem 21 px de altura. A linha inteira também é clicável. Os botões da tela têm 40 px. O nível AA do WCAG 2.2 pede 24 px.
+- A tela pede as fontes ao Google Fonts ao abrir. Sem internet, ela usa as fontes do sistema. Isso não foi testado.
 - O Vitra lê o que o CSV traz. Ele não corrige campos ausentes ou confusos na origem.
 - A LLM escreve o motivo de cada lead em português. A clareza do texto varia de uma resposta para outra.
 
