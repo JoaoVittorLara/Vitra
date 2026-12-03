@@ -7,11 +7,18 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
-from src import llm
+from src import historico, llm
 from src.llm import Veredito
 
 CSV_FICTICIO = Path(__file__).parent.parent / "data" / "leads_ficticios.csv"
 CHAVE_DA_TELA = "chave-digitada-na-tela-0000"
+
+
+@pytest.fixture(autouse=True)
+def historico_temporario(tmp_path, monkeypatch):
+    """Toda análise feita nos testes vai para uma pasta temporária, nunca para historico/."""
+    monkeypatch.setattr(historico, "PASTA", tmp_path / "historico")
+    return tmp_path / "historico"
 
 
 @pytest.fixture
@@ -44,11 +51,15 @@ def llm_simulada(monkeypatch):
 
 def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     pagina = cliente.get("/")
+    icones = cliente.get("/assets/icones.svg")
 
     assert pagina.status_code == 200
     assert "Vitra" in pagina.text
     assert cliente.get("/style.css").status_code == 200
+    assert cliente.get("/vitra-tokens.css").status_code == 200
     assert cliente.get("/app.js").status_code == 200
+    assert icones.status_code == 200
+    assert "<symbol" in icones.text
 
 
 def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
@@ -167,3 +178,52 @@ def test_erro_da_llm_vira_mensagem_clara_sem_o_texto_bruto(cliente, monkeypatch,
     assert trecho in final["erro"]
     assert final["ranking"] is None
     assert CHAVE_DA_TELA not in resposta.text
+
+
+def test_classificar_grava_a_analise_no_historico(cliente, historico_temporario):
+    final = linhas(enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="regras"))[-1]
+
+    analise = cliente.get(f"/api/historico/{final['historico_id']}").json()
+    assert len(list(historico_temporario.iterdir())) == 1
+    assert analise["arquivo"] == "leads.csv"
+    assert analise["classificador"] == "regras"
+    assert analise["ranking"] == final["ranking"]
+
+
+def test_historico_nunca_grava_a_chave_da_tela(cliente, llm_simulada, historico_temporario):
+    enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="llm", chave=CHAVE_DA_TELA)
+
+    (gravado,) = historico_temporario.iterdir()
+    texto = gravado.read_text(encoding="utf-8")
+    assert CHAVE_DA_TELA not in texto
+    assert '"versao_prompt"' in texto
+
+
+def test_falha_ao_gravar_o_historico_nao_perde_o_ranking(cliente, monkeypatch):
+    def disco_cheio(*args, **kwargs):
+        raise OSError("disco cheio")
+
+    monkeypatch.setattr(historico, "salvar", disco_cheio)
+
+    final = linhas(enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="regras"))[-1]
+
+    assert len(final["ranking"]) == 30
+    assert final["historico_id"] is None
+
+
+def test_painel_e_lista_somam_as_analises_gravadas(cliente):
+    enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="regras")
+    enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="regras")
+
+    painel = cliente.get("/api/painel").json()
+    lista = cliente.get("/api/historico").json()
+
+    assert painel["arquivos"] == 2
+    assert painel["empresas"] == 30  # o mesmo arquivo duas vezes: cada empresa conta uma vez
+    assert len(lista) == 2
+    assert lista[0]["leads"] == 30
+
+
+@pytest.mark.parametrize("id_ruim", ["nao-existe", "..%2F..%2Fapi.py", "20261115-120000-abcdef"])
+def test_historico_com_id_invalido_devolve_404(cliente, id_ruim):
+    assert cliente.get(f"/api/historico/{id_ruim}").status_code == 404

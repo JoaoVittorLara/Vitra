@@ -1,30 +1,25 @@
-#Arquivo raiz do claude e skills json
-skills-lock.json
-.claude/
-CLAUDE.md
-FASES.md
-DECISOES.md
-#Código fonte do Projeto
+# Segredos
 .env
+.env.*
+!.env.example
+config/settings.local.json
+
+# Dados locais
+data/real/
+data/gabarito_*
+cache/
+historico/
 
 # Python
 .venv/
 __pycache__/
+*.py[cod]
 .pytest_cache/
+.coverage
+htmlcov/
 
-# Dados reais e cache da LLM: nunca vão para o Git
-data/real/
-cache/
-
-# Gabarito: vereditos escritos pelo operador, ficam só na máquina
-data/gabarito_*.csv
-
-# Chave salva pela tela de configuração (Fase 9)
-config/settings.local.json
-
-# Material de base local
-Arquivos Bases - Skills locais/
-
-#Licenças Third Party
-THIRD_PARTY_LICENSES/
-.gstack/
+# Sistema operacional e editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

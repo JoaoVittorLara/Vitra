@@ -46,6 +46,11 @@ As licenças vêm dos metadados dos pacotes instalados, em 13/11/2026. As depend
 
 As licenças vêm dos metadados dos pacotes instalados, em 15/11/2026. A tela em si usa HTML, CSS e JavaScript puros, sem biblioteca.
 
+| Item | Origem | Licença |
+| --- | --- | --- |
+| Ícones do menu e dos botões | [Lucide](https://lucide.dev), pacote `lucide-static` 1.61.0, copiados para `web/assets/icones.svg` | ISC |
+| Tempos, curvas e receitas das animações (menu, troca de tela, números do dashboard) | Adaptados de [transitions.dev](https://transitions.dev), de Jakub Antalik | Uso pessoal e comercial permitido; a biblioteca não pode ser redistribuída como kit |
+
 ## Fontes e logo
 
 | Item | Origem | Licença |

@@ -13,11 +13,11 @@ from typing import Annotated, Literal
 
 import pandas as pd
 import uvicorn
-from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from src import config, llm
+from src import config, historico, llm
 from src.cli import ranquear_em_etapas
 from src.load import COLUNAS, PRESENCA, carregar_leads
 
@@ -48,6 +48,7 @@ class Evento(BaseModel):
     total: int | None = None
     do_cache: bool | None = None
     ranking: list[dict] | None = None
+    historico_id: str | None = None  # None quando o histórico não pôde ser gravado
     erro: str | None = None
 
 
@@ -101,6 +102,7 @@ def exemplo() -> FileResponse:
 @app.post("/classificar")
 def classificar(
     leads: Annotated[pd.DataFrame, Depends(leads_do_envio)],
+    arquivo: Annotated[UploadFile, File()],
     classificador: Annotated[Literal["llm", "regras"], Form()] = "llm",
     chave: Annotated[str, Form()] = "",
 ) -> Iterable[Evento]:
@@ -111,11 +113,47 @@ def classificar(
         for etapa in ranquear_em_etapas(leads, classificador, cliente):
             if "ranking" in etapa:
                 # to_json troca NaN por null e os tipos do pandas por tipos do JSON
-                yield Evento(ranking=json.loads(etapa["ranking"].to_json(orient="records")))
+                ranking = json.loads(etapa["ranking"].to_json(orient="records"))
+                yield Evento(ranking=ranking, historico_id=gravar_no_historico(ranking, arquivo.filename, classificador))
             else:
                 yield Evento(**etapa)
     except Exception as erro:  # a resposta já começou: o erro vai como a última linha
         yield Evento(erro=mensagem_de_erro(erro))
+
+
+def gravar_no_historico(ranking: list[dict], nome: str | None, classificador: str) -> str | None:
+    """Grava a análise. Se o disco falhar, o ranking ainda chega à tela: só o histórico fica sem ela."""
+    llm_usada = classificador == "llm"
+    try:
+        return historico.salvar(
+            ranking,
+            nome or "arquivo enviado",
+            classificador,
+            modelo=config.MODELO if llm_usada else None,
+            versao_prompt=config.VERSAO_PROMPT if llm_usada else None,
+        )
+    except OSError:
+        return None
+
+
+@app.get("/api/painel")
+def painel() -> dict:
+    """Os números do dashboard, somados sobre todas as análises gravadas."""
+    return historico.painel()
+
+
+@app.get("/api/historico")
+def lista_do_historico() -> list[dict]:
+    """Um resumo por análise, da mais nova para a mais antiga."""
+    return historico.listar()
+
+
+@app.get("/api/historico/{id_analise}")
+def analise_do_historico(id_analise: str) -> dict:
+    analise = historico.abrir(id_analise)
+    if analise is None:
+        raise HTTPException(404, "Análise não encontrada no histórico.")
+    return analise
 
 
 # Por último: a tela. As rotas acima têm prioridade sobre os arquivos de web/.

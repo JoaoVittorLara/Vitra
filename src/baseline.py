@@ -45,8 +45,9 @@ def classificar_regras_do_operador(lead) -> dict:
     if pd.isna(lead["nota"]) or lead["nota"] < NOTA_BOA:
         return {"bom_lead": False, "prioridade": 3, "motivo": "Nota abaixo de 4,0 ou sem nota."}
     if rede_social or site_proprio:
-        origem = "Tem rede social" if rede_social else "Tem site próprio e outros canais"
-        return {"bom_lead": True, "prioridade": 1 if canais >= 3 else 2, "motivo": f"{origem}, com {canais} canais de contato."}
+        origem = "Tem rede social" if rede_social else ("Tem site próprio e outros canais" if canais > 1 else "Tem site próprio")
+        rotulo_canal = "canal" if canais == 1 else "canais"
+        return {"bom_lead": True, "prioridade": 1 if canais >= 3 else 2, "motivo": f"{origem}, com {canais} {rotulo_canal} de contato."}
     if lead["tem_whatsapp"]:
         return {"bom_lead": True, "prioridade": 3, "motivo": "Só WhatsApp: vale entrar em contato, com chance baixa."}
     return {"bom_lead": False, "prioridade": 3, "motivo": "Sem WhatsApp, sem rede social e sem site próprio."}

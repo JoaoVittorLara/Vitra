@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 15/11/2026, com Python 3.14.7 no Windows 11. 76 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 03/12/2026, com Python 3.14.7 no Windows 11. 101 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -246,7 +246,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 76 testes não chamam a API: eles usam um cliente simulado.
+Os 101 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -261,14 +261,20 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 
 **Para abrir:** dê dois cliques em `iniciar.bat` (Windows) ou rode `python api.py`. A tela abre em `http://127.0.0.1:8000`. Para parar, feche a janela do terminal.
 
-**As quatro etapas:**
+**O menu à esquerda** tem quatro telas. O botão no topo do menu abre e fecha a lista. Fechado, o menu mostra só os ícones.
 
-1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo". A tela lista as colunas e risca as de contato.
-2. **Modo e chave.** Escolha entre LLM e regras. No modo LLM, cole a chave do Groq, a menos que o `.env` já tenha uma.
-3. **Classificar.** A tela mostra o progresso de cada lead e quantos vieram do cache.
-4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Filtre por prioridade e abra um lead para ver os dados que a LLM recebeu. Baixe o CSV ranqueado.
+- **Dashboard**, a primeira tela. Ela soma todas as análises: arquivos analisados, empresas analisadas, nota média, bons leads, as prioridades, o modo de cada análise e as 5 últimas análises. Uma empresa que aparece em vários arquivos conta uma vez.
+- **Nova análise.** São quatro etapas:
+  1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo". A tela lista as colunas e risca as de contato.
+  2. **Modo e chave.** Ficam na tela Configuração.
+  3. **Classificar.** A tela mostra o progresso de cada lead e quantos vieram do cache.
+  4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Filtre por prioridade e abra um lead para ver os dados que a LLM recebeu. Baixe o CSV ranqueado.
+- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga. Selecione uma para abrir o ranking de novo e baixar o CSV.
+- **Configuração.** Escolha entre LLM e regras. No modo LLM, cole a chave do Groq, a menos que o `.env` já tenha uma. A tela mostra o modelo, a versão do prompt e os campos que vão à LLM. Nada desta tela é salvo.
 
-**Como usar o teclado:** Tab entre os controles, as setas para cima e para baixo entre os leads, Esc para fechar o detalhe e Ctrl+Enter para classificar.
+**Histórico:** cada classificação feita pela tela vira um arquivo JSON na pasta `historico/`. A pasta fica fora do Git, porque guarda o nome das empresas. Para apagar o histórico, apague a pasta.
+
+**Como usar o teclado:** Tab entre os controles, as setas para cima e para baixo entre os leads, Esc para fechar o detalhe (ou o menu, no celular) e Ctrl+Enter para classificar.
 
 **O que a tela garante:**
 
@@ -287,7 +293,7 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 Vitra/
 ├── api.py                              API da interface web
 ├── iniciar.bat                         abre a interface com dois cliques
-├── web/                                a tela: index.html, style.css e app.js
+├── web/                                a tela: index.html, style.css, app.js e os ícones
 ├── data/
 │   ├── leads_ficticios.csv             30 leads inventados, no formato do Prospecta
 │   └── leads_ficticios_ranqueado.csv   exemplo de saída
@@ -301,8 +307,9 @@ Vitra/
 │   ├── llm.py                          chama a LLM, valida e usa o cache
 │   ├── evaluate.py                     calcula as métricas
 │   ├── config.py                       único arquivo que lê o modelo e a chave
-│   └── cli.py                          linha de comando
-├── tests/                              76 testes
+│   ├── cli.py                          linha de comando
+│   └── historico.py                    grava e soma as análises da tela
+├── tests/                              101 testes
 ├── results/                            métricas e vereditos de cada execução
 ├── .env.example                        modelo do arquivo de chaves
 ├── requirements.txt                    versões das bibliotecas

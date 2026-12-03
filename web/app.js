@@ -1,5 +1,5 @@
 // Vitra — tela de classificação. JavaScript puro, sem biblioteca e sem build.
-// Regra de segurança: todo texto que vem do CSV entra com textContent, nunca como HTML.
+// Regra de segurança: todo texto que vem do CSV ou do histórico entra com textContent, nunca como HTML.
 // Assim um CSV feito de má-fé não consegue executar código nesta página.
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -9,14 +9,17 @@ const estado = {
   arquivo: null, // o CSV escolhido (File ou Blob)
   nomeArquivo: "",
   linhas: 0,
-  ranking: null, // a resposta final de /classificar
+  ranking: null, // a resposta final de /classificar, ou uma análise aberta do histórico
   modoDoRanking: null, // "llm" ou "regras": o modo que gerou o ranking na tela
+  metaDoRanking: null, // modelo e versão do prompt que geraram o ranking na tela
+  doHistorico: null, // data da análise, quando o ranking foi aberto do histórico
   filtro: "todos",
   selId: null, // lead_id do lead aberto no painel de detalhe
   ocupado: false,
   feitos: 0,
   doCache: 0,
   ultimoEvento: 0,
+  tela: null, // a tela visível: dashboard, nova, analisados ou config
 };
 
 // Cria um elemento. "text" vira textContent; o resto vira atributo.
@@ -37,6 +40,8 @@ const nota = (n) => (n == null ? "—" : n.toFixed(1).replace(".", ","));
 const simNao = (valor) => (valor ? "sim" : "não");
 const modoEscolhido = () => $("input[name=classificador]:checked").value;
 const diverge = (lead) => lead.bom_lead !== lead.bom_lead_regras;
+const dataCurta = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+const porcento = (parte, todo) => (todo ? Math.round((100 * parte) / todo) : 0);
 
 function anunciar(texto) {
   $("#status").textContent = texto; // lido por leitores de tela
@@ -48,9 +53,260 @@ function mostrarErro(texto) {
   caixa.hidden = false;
 }
 
+async function buscarJson(caminho) {
+  const resposta = await fetch(caminho);
+  if (!resposta.ok) throw new Error(`erro ${resposta.status}`);
+  return resposta.json();
+}
+
+// ---------- menu ----------
+
+const shell = $("#shell");
+const telaEstreita = window.matchMedia("(max-width: 760px)");
+
+function guardar(chave, valor) {
+  try {
+    localStorage.setItem(chave, valor);
+  } catch {
+    // navegador sem localStorage: o menu só não lembra o estado
+  }
+}
+
+function lembrado(chave) {
+  try {
+    return localStorage.getItem(chave);
+  } catch {
+    return null;
+  }
+}
+
+function abrirMenu(aberto, lembrar = true) {
+  shell.dataset.menu = aberto ? "aberto" : "fechado";
+  const botao = $("#menu-botao");
+  const rotulo = aberto ? "Fechar menu" : "Abrir menu";
+  botao.setAttribute("aria-expanded", String(aberto));
+  botao.setAttribute("aria-label", rotulo);
+  botao.title = rotulo;
+  botao.querySelector("use").setAttribute("href", `assets/icones.svg#i-panel-left-${aberto ? "close" : "open"}`);
+  // Na tela estreita o menu aberto cobre o conteúdo: ele não vira preferência.
+  if (lembrar && !telaEstreita.matches) guardar("vitra-menu", aberto ? "aberto" : "fechado");
+}
+
+$("#menu-botao").addEventListener("click", () => abrirMenu(shell.dataset.menu !== "aberto"));
+telaEstreita.addEventListener("change", () => abrirMenu(!telaEstreita.matches && lembrado("vitra-menu") !== "fechado", false));
+
+// O indicador vinho desliza até o item ativo (receita "tabs sliding" da transitions.dev, na vertical).
+function moverIndicador(animar) {
+  const ind = $(".nav-ind");
+  const ativo = document.querySelector(".nav-item[aria-current=page]");
+  if (!ativo) return (ind.style.opacity = "0");
+  const posicao = () => {
+    ind.style.opacity = "1";
+    ind.style.transform = `translateY(${ativo.parentElement.offsetTop}px)`;
+    ind.style.height = `${ativo.offsetHeight}px`;
+  };
+  if (animar) return posicao();
+  ind.style.transition = "none";
+  posicao();
+  void ind.offsetHeight; // força o navegador a aplicar a posição antes de devolver a transição
+  ind.style.transition = "";
+}
+
+window.addEventListener("resize", () => moverIndicador(false));
+
+// ---------- telas ----------
+
+const TELAS = ["dashboard", "nova", "analisados", "config"];
+const TITULOS = { dashboard: "#h-dashboard", nova: "#titulo", analisados: "#h-analisados", config: "#h-config" };
+
+function mostrarTela(nome) {
+  if (!TELAS.includes(nome)) nome = "dashboard";
+  const primeira = estado.tela === null;
+  estado.tela = nome;
+  document.querySelectorAll(".tela").forEach((tela) => {
+    const visivel = tela.dataset.tela === nome;
+    tela.hidden = !visivel;
+    tela.classList.toggle("entra", visivel && !primeira);
+  });
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    if (item.dataset.tela === nome) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  moverIndicador(!primeira);
+  $("#conteudo").scrollTop = 0;
+  if (telaEstreita.matches) abrirMenu(false, false);
+  if (!primeira) $(TITULOS[nome]).focus({ preventScroll: true }); // o leitor de tela anuncia a tela nova
+  if (nome === "dashboard") desenharPainel();
+  if (nome === "analisados") desenharHistorico();
+}
+
+const telaDoEndereco = () => location.hash.replace(/^#\/?/, "") || "dashboard";
+window.addEventListener("hashchange", () => mostrarTela(telaDoEndereco()));
+
+function irPara(nome) {
+  if (telaDoEndereco() === nome) mostrarTela(nome);
+  else location.hash = `#/${nome}`;
+}
+
+// ---------- números que mudam (receita "number pop-in" da transitions.dev) ----------
+
+function trocarNumero(alvo, texto) {
+  const antigo = alvo.dataset.valor ?? "";
+  if (antigo === texto) return;
+  alvo.dataset.valor = texto;
+  alvo.setAttribute("aria-label", texto); // o leitor de tela lê o número inteiro, não cada dígito
+  let iguais = 0;
+  while (iguais < antigo.length && iguais < texto.length && antigo[iguais] === texto[iguais]) iguais++;
+  alvo.classList.remove("animando");
+  alvo.replaceChildren(
+    ...[...texto].map((caractere, i) => {
+      const novo = el("span", { class: "dig", "aria-hidden": "true", text: caractere });
+      if (i < iguais || !/\d/.test(caractere)) {
+        novo.dataset.igual = "";
+        return novo;
+      }
+      const casa = el("span", { class: "dig-casa", "aria-hidden": "true" });
+      const doFim = texto.length - 1 - i;
+      if (doFim < 2) casa.dataset.atraso = String(2 - doFim);
+      const velho = antigo[antigo.length - (texto.length - i)];
+      if (velho && /\d/.test(velho)) casa.append(el("span", { class: "dig-velho", text: velho }));
+      casa.append(novo);
+      return casa;
+    }),
+  );
+  void alvo.offsetHeight; // reinicia a animação
+  alvo.classList.add("animando");
+}
+
+// ---------- dashboard ----------
+
+async function desenharPainel() {
+  let painel;
+  try {
+    painel = await buscarJson("/api/painel");
+  } catch {
+    $("#dash-sub").textContent = "Não consegui ler o histórico. Confira se o servidor está aberto.";
+    return;
+  }
+  const vazio = painel.arquivos === 0;
+  $("#dash-vazio").hidden = !vazio;
+  $("#dash-dados").hidden = vazio;
+  $("#dash-sub").textContent = vazio
+    ? "Ainda não há análises no histórico."
+    : `${plural(painel.arquivos, "análise", "análises")} · última em ${dataCurta(painel.ultimas[0].data)}`;
+  if (vazio) return;
+
+  const cartoes = [
+    ["arquivos", "Arquivos analisados", numero(painel.arquivos), `${numero(painel.llm)} com LLM · ${numero(painel.regras)} com regras`],
+    ["empresas", "Empresas analisadas", numero(painel.empresas), "cada empresa conta uma vez"],
+    ["nota", "Nota média", nota(painel.nota_media), `de ${plural(painel.com_nota, "empresa com nota", "empresas com nota")}`],
+    ["bons", "Bons leads", `${porcento(painel.bons, painel.empresas)}%`, `${plural(painel.bons, "empresa", "empresas")} valem o contato`],
+  ];
+  const kpis = $("#kpis");
+  if (!kpis.children.length) {
+    kpis.replaceChildren(
+      ...cartoes.map(([id, rotulo]) =>
+        el("div", { class: "kpi" }, el("div", { class: "k", text: rotulo }), el("div", { class: "v", "data-kpi": id }), el("div", { class: "base", "data-base": id })),
+      ),
+    );
+  }
+  cartoes.forEach(([id, , valor, base]) => {
+    trocarNumero(kpis.querySelector(`[data-kpi="${id}"]`), valor);
+    kpis.querySelector(`[data-base="${id}"]`).textContent = base;
+  });
+
+  const barra = (rotulo, n, total, classe) =>
+    el(
+      "div",
+      { class: "barra" },
+      el("span", { class: "barra-k", text: rotulo }),
+      el("span", { class: "barra-trilho" }, el("span", { class: `barra-v bar-${classe}`, style: `--parte: ${porcento(n, total)}%` })),
+      el("span", { class: "barra-n", text: `${numero(n)} · ${porcento(n, total)}%` }),
+    );
+  $("#dist").replaceChildren(
+    barra("Prioridade 1", painel.p1, painel.empresas, "p1"),
+    barra("Prioridade 2", painel.p2, painel.empresas, "p2"),
+    barra("Prioridade 3", painel.p3, painel.empresas, "p3"),
+    barra("Descartar", painel.empresas - painel.bons, painel.empresas, "nao"),
+  );
+  $("#modos").replaceChildren(
+    barra("LLM", painel.llm, painel.arquivos, "llm"),
+    barra("Regras", painel.regras, painel.arquivos, "regras"),
+    el("p", { class: "nota", text: `${plural(painel.do_cache, "lead veio", "leads vieram")} do cache, sem gastar pedido à API.` }),
+  );
+  desenharLinhasDoHistorico($("#ultimas"), painel.ultimas);
+}
+
+// ---------- analisados ----------
+
+const COLUNAS_DO_HISTORICO = [["Data"], ["Arquivo"], ["Modo"], ["Leads", "r"], ["Bons", "r"], ["Nota média", "r"]];
+document.querySelectorAll(".cab-hist").forEach((linha) =>
+  linha.replaceChildren(...COLUNAS_DO_HISTORICO.map(([rotulo, classe]) => el("th", { scope: "col", class: classe || "", text: rotulo }))),
+);
+
+function desenharLinhasDoHistorico(corpo, resumos) {
+  corpo.replaceChildren(
+    ...resumos.map((item) =>
+      el(
+        "tr",
+        { "data-id": item.id },
+        el("td", { class: "num", text: dataCurta(item.data) }),
+        el("td", { class: "nm" }, el("button", { type: "button", title: item.arquivo, text: item.arquivo }), el("small", { text: item.classificador === "llm" ? `prompt ${item.versao_prompt}` : "regras em código" })),
+        el("td", {}, el("span", { class: `badge ${item.classificador === "llm" ? "b-llm" : "b-nao"}`, text: item.classificador === "llm" ? "LLM" : "regras" })),
+        el("td", { class: "num r", text: numero(item.leads) }),
+        el("td", { class: "num r", text: `${numero(item.bons)} · ${porcento(item.bons, item.leads)}%` }),
+        el("td", { class: "num r", text: nota(item.nota_media) }),
+      ),
+    ),
+  );
+}
+
+async function desenharHistorico() {
+  let lista;
+  try {
+    lista = await buscarJson("/api/historico");
+  } catch {
+    $("#hist-sub").textContent = "Não consegui ler o histórico. Confira se o servidor está aberto.";
+    return;
+  }
+  $("#hist-vazio").hidden = lista.length > 0;
+  $("#hist-tabela").hidden = lista.length === 0;
+  $("#hist-sub").textContent = lista.length ? `${plural(lista.length, "análise gravada", "análises gravadas")} · selecione uma para abrir o ranking` : "";
+  desenharLinhasDoHistorico($("#hist-linhas"), lista);
+}
+
+async function abrirAnalise(id) {
+  let analise;
+  try {
+    analise = await buscarJson(`/api/historico/${encodeURIComponent(id)}`);
+  } catch {
+    return anunciar("Não consegui abrir esta análise.");
+  }
+  estado.ranking = analise.ranking;
+  estado.modoDoRanking = analise.classificador;
+  estado.metaDoRanking = { modelo: analise.modelo, versao_prompt: analise.versao_prompt };
+  estado.doHistorico = analise.data;
+  estado.nomeArquivo = analise.arquivo;
+  estado.filtro = "todos";
+  estado.selId = analise.ranking[0]?.lead_id ?? null;
+  estado.feitos = analise.ranking.length;
+  estado.doCache = analise.ranking.filter((lead) => lead.do_cache).length;
+  irPara("nova");
+  desenharTudo();
+  anunciar(`Análise de ${dataCurta(analise.data)} aberta, com ${analise.ranking.length} leads.`);
+}
+
+document.querySelectorAll("#ultimas, #hist-linhas").forEach((corpo) =>
+  corpo.addEventListener("click", (evento) => {
+    const linha = evento.target.closest("tr[data-id]");
+    if (linha) abrirAnalise(linha.dataset.id);
+  }),
+);
+
 // ---------- etapa 1: arquivo ----------
 
 async function carregarArquivo(arquivo, nome) {
+  if (!estado.info) return mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.");
   const texto = (await arquivo.text()).replace(/^﻿/, "");
   const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim());
   const colunas = (linhas[0] || "").split(";");
@@ -59,6 +315,7 @@ async function carregarArquivo(arquivo, nome) {
   estado.nomeArquivo = nome;
   estado.linhas = Math.max(linhas.length - 1, 0);
   estado.ranking = null;
+  estado.doHistorico = null;
   estado.selId = null;
 
   $("#arq-nome").textContent = nome;
@@ -102,13 +359,14 @@ area.addEventListener("drop", (evento) => {
   if (arquivo) carregarArquivo(arquivo, arquivo.name);
 });
 
-// ---------- etapa 2: modo e chave ----------
+// ---------- etapa 2: modo e chave (tela Configuração) ----------
 
 function desenharModo() {
   const info = estado.info;
   const llm = modoEscolhido() === "llm";
   $("#bloco-chave").hidden = !llm;
   $("#aviso-limites").hidden = !llm;
+  $("#nav-modo").textContent = llm ? `LLM · ${info.modelo}` : "Regras em código";
   $("#nota-modo").textContent = llm
     ? `A LLM (${info.modelo}) aplica o critério do prompt ${info.versao_prompt} e escreve o motivo de cada lead.`
     : "As regras do especialista, em código. Sem chave, sem internet e sem limite.";
@@ -124,6 +382,18 @@ function desenharModo() {
   );
 }
 
+function desenharSistema() {
+  const info = estado.info;
+  const linha = (rotulo, valor) => [el("dt", { text: rotulo }), el("dd", { text: valor })];
+  $("#sistema").replaceChildren(
+    ...linha("modelo", info.modelo),
+    ...linha("prompt", info.versao_prompt),
+    ...linha("chave no .env", simNao(info.chave_no_env)),
+    ...linha("campos enviados", numero(info.campos_para_llm.length)),
+  );
+  $("#campos").replaceChildren(...info.campos_para_llm.map((campo) => el("span", { text: campo })));
+}
+
 document.querySelectorAll("input[name=classificador]").forEach((radio) => radio.addEventListener("change", desenharTudo));
 $("#chave").addEventListener("input", desenharEtapas);
 
@@ -136,11 +406,14 @@ function tratarEvento(evento) {
   if (evento.ranking) {
     estado.ranking = evento.ranking;
     estado.modoDoRanking = modoEscolhido();
+    estado.metaDoRanking = { modelo: estado.info.modelo, versao_prompt: estado.info.versao_prompt };
+    estado.doHistorico = null;
     estado.filtro = "todos";
     estado.selId = evento.ranking[0]?.lead_id ?? null;
     estado.feitos = evento.ranking.length;
     estado.doCache = evento.ranking.filter((lead) => lead.do_cache).length;
-    return anunciar(`Ranking pronto, com ${evento.ranking.length} leads.`);
+    const gravado = evento.historico_id ? " Gravado no histórico." : " Não consegui gravar no histórico.";
+    return anunciar(`Ranking pronto, com ${evento.ranking.length} leads.${gravado}`);
   }
   estado.feitos = evento.feitos;
   if (evento.do_cache) estado.doCache += 1;
@@ -279,25 +552,26 @@ function desenharRanking() {
   $("#vazio").hidden = temRanking;
   $("#baixar").hidden = !temRanking;
   if (!temRanking) {
-    $("#titulo").textContent = "Qualificador de leads";
-    $("#sub").textContent = estado.arquivo ? "Arquivo carregado. Escolha o modo e classifique." : "Envie um CSV para começar.";
+    $("#titulo").textContent = "Nova análise";
+    $("#sub").textContent = estado.arquivo ? "Arquivo carregado. Confira o modo em Configuração e classifique." : "Envie um CSV para começar.";
     return desenharDetalhe();
   }
 
   const leads = estado.ranking;
   const llm = estado.modoDoRanking === "llm";
+  const meta = estado.metaDoRanking;
   const bons = leads.filter((lead) => lead.bom_lead).length;
   const divergencias = leads.filter(diverge).length;
+  const origem = estado.doHistorico ? ` · do histórico, ${dataCurta(estado.doHistorico)}` : "";
   $("#titulo").textContent = "Leads classificados";
-  $("#sub").textContent = llm
-    ? `${numero(leads.length)} leads · prompt ${estado.info.versao_prompt} · ${estado.info.modelo}`
-    : `${numero(leads.length)} leads · regras do especialista em código`;
+  $("#sub").textContent =
+    (llm ? `${numero(leads.length)} leads · prompt ${meta.versao_prompt} · ${meta.modelo}` : `${numero(leads.length)} leads · regras do especialista em código`) + origem;
 
   const cartao = (rotulo, valor, base) =>
     el("div", { class: "m" }, el("div", { class: "k", text: rotulo }), el("div", { class: "v", text: valor }), el("div", { class: "base", text: base }));
   $("#metricas").replaceChildren(
     cartao("Leads", numero(leads.length), estado.nomeArquivo),
-    cartao("Bons leads", numero(bons), `${Math.round((100 * bons) / leads.length)}% do arquivo`),
+    cartao("Bons leads", numero(bons), `${porcento(bons, leads.length)}% do arquivo`),
     llm
       ? cartao("Do cache", numero(estado.doCache), `${numero(leads.length - estado.doCache)} pedidos novos à API`)
       : cartao("Pedidos à API", "0", "modo regras, sem custo"),
@@ -350,6 +624,7 @@ function desenharDetalhe() {
     return painel.replaceChildren(el("p", { class: "det-vazio", text: texto }));
   }
   const llm = estado.modoDoRanking === "llm";
+  const meta = estado.metaDoRanking;
   const secao = (titulo, ...filhos) => el("section", { class: "det-s" }, el("h3", { text: titulo }), ...filhos);
 
   const partes = [
@@ -370,9 +645,9 @@ function desenharDetalhe() {
         el(
           "div",
           { class: "meta" },
-          el("span", { text: `prompt ${estado.info.versao_prompt}` }),
+          el("span", { text: `prompt ${meta.versao_prompt}` }),
           "·",
-          el("span", { text: estado.info.modelo }),
+          el("span", { text: meta.modelo }),
           "·",
           el("span", { class: lead.do_cache ? "cache" : "", text: lead.do_cache ? "do cache" : "pedido novo" }),
         ),
@@ -410,6 +685,9 @@ function desenharDetalhe() {
     el("div", { class: "det-f" }, el("span", { class: "kbd", text: "↑" }), el("span", { class: "kbd", text: "↓" }), "navegar ·", el("span", { class: "kbd", text: "Esc" }), "fechar"),
   );
   painel.replaceChildren(...partes);
+  painel.classList.remove("troca");
+  void painel.offsetHeight; // reinicia a animação de troca do painel
+  painel.classList.add("troca");
 }
 
 function selecionar(id) {
@@ -442,11 +720,16 @@ $("#linhas").addEventListener("click", (evento) => {
 });
 
 document.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape" && telaEstreita.matches && shell.dataset.menu === "aberto") {
+    abrirMenu(false, false);
+    return $("#menu-botao").focus();
+  }
   if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
     evento.preventDefault();
+    if (estado.tela !== "nova") irPara("nova");
     return classificar();
   }
-  if (!estado.ranking || evento.target.matches("input, textarea, select")) return;
+  if (estado.tela !== "nova" || !estado.ranking || evento.target.matches("input, textarea, select")) return;
   const lista = listaFiltrada();
   const posicao = lista.findIndex((lead) => lead.lead_id === estado.selId);
   let novo;
@@ -491,10 +774,17 @@ function desenharTudo() {
   desenharRanking();
 }
 
+abrirMenu(!telaEstreita.matches && lembrado("vitra-menu") !== "fechado", false);
+
 fetch("/api/info")
   .then((resposta) => resposta.json())
   .then((info) => {
     estado.info = info;
+    desenharSistema();
     desenharTudo();
+    mostrarTela(telaDoEndereco());
   })
-  .catch(() => mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat."));
+  .catch(() => {
+    mostrarTela("nova");
+    mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.");
+  });

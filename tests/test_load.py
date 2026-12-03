@@ -85,6 +85,34 @@ def test_carregar_leads_conta_empresa_repetida_uma_vez(tmp_path):
     assert len(carregar_leads(repetido)) == 1
 
 
+@pytest.mark.parametrize(
+    "site",
+    ["https://api.whatsapp.com/send?phone=5512900000199", "  HTTPS://INSTAGRAM.COM/exemplo  "],
+    ids=["whatsapp.com", "instagram em maiúsculas com espaços"],
+)
+def test_carregar_leads_identifica_whatsapp_e_maiusculas_no_site(tmp_path, site):
+    cabecalho = CSV_FICTICIO.read_text(encoding="utf-8-sig").splitlines()[0]
+    linha = f"Empresa Teste;Pet shop;(12) 3000-0199;fixo;;;contato@teste.example;{site};;;;Rua Exemplo, 10;Centro;Cidade;SP;12000-000;4,5;20;;;"
+    arquivo = tmp_path / "site_rede.csv"
+    arquivo.write_text(f"{cabecalho}\n{linha}\n", encoding="utf-8-sig")
+
+    carregado = carregar_leads(arquivo).iloc[0]
+
+    assert carregado["tem_site"] and carregado["site_so_rede_social"]
+
+
+def test_carregar_leads_aceita_nota_inteira_e_tipo_de_telefone_vazio(tmp_path):
+    cabecalho = CSV_FICTICIO.read_text(encoding="utf-8-sig").splitlines()[0]
+    linha = "Empresa Sem Tipo;Pet shop;;;;;contato@teste.example;https://teste.example;;;;Rua Exemplo, 20;Centro;Cidade;SP;12000-000;5;12;;;"
+    arquivo = tmp_path / "nota_inteira.csv"
+    arquivo.write_text(f"{cabecalho}\n{linha}\n", encoding="utf-8-sig")
+
+    carregado = carregar_leads(arquivo).iloc[0]
+
+    assert carregado["nota"] == pytest.approx(5.0)
+    assert carregado["tipo_telefone"] == ""
+
+
 # Os testes do gabarito usam arquivos inventados: o gabarito real fica fora do repositório.
 CABECALHO_GABARITO = "lead_id;empresa;bom_lead;prioridade;motivo"
 

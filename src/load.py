@@ -27,7 +27,7 @@ PRESENCA = {
 }
 
 # Um "site" com um destes endereços é só um perfil de rede social, não um site próprio.
-REDES_SOCIAIS = ("instagram.com", "facebook.com", "linktr.ee", "wa.me")
+REDES_SOCIAIS = ("instagram.com", "facebook.com", "linktr.ee", "wa.me", "whatsapp.com")
 
 
 def carregar_leads(caminho) -> pd.DataFrame:

@@ -27,6 +27,8 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - O arquivo enviado tem limite de 5 MB. Um arquivo maior, de outro formato ou sem leads recebe uma mensagem de erro clara.
 - Todo texto do CSV entra na tela como texto, nunca como HTML. Os testes de navegador usaram um CSV com `<img onerror>`, `<script>` e `<svg onload>` na empresa, na categoria e no bairro. Nada executou.
 - As colunas de contato não vão para a LLM, e a tela não as mostra.
+- O histórico guarda cada ranking em `historico/`, sem contatos e sem a chave. O nome do arquivo de cada análise nasce no servidor. O nome enviado pelo usuário nunca vira caminho. A rota `GET /api/historico/{id}` só aceita um id no formato do servidor, então um pedido não lê arquivos fora da pasta. Há testes para os dois casos.
+- Os ícones ficam em `web/assets/icones.svg`, dentro do projeto. A tela não carrega script de CDN.
 
 ## Se a sua chave vazar
 
@@ -39,6 +41,7 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - **O CSV é entrada não confiável.** Os campos de texto (categoria, bairro e cidade) vão à LLM. Um CSV feito de má-fé pode tentar influenciar o veredito. A validação limita a resposta ao formato do veredito, mas não impede um veredito errado. Não há teste contra esse ataque. Use só CSVs que você mesmo exportou.
 - **O CSV ranqueado não neutraliza fórmulas.** O texto do CSV de entrada (empresa, categoria, bairro e cidade) vai para o CSV de saída. Uma célula que comece com `=`, `+`, `-` ou `@` pode virar fórmula quando alguém abre o arquivo no Excel. Use só CSVs que você mesmo exportou.
 - **A tela pede as fontes ao Google Fonts ao abrir.** Isso expõe ao Google o endereço IP de quem abre a tela. Nenhum dado de lead vai junto.
+- **O histórico guarda o nome das empresas em texto simples.** Ele fica na pasta `historico/`, fora do Git. Quem tem acesso à máquina consegue ler. Para apagar, apague a pasta.
 - **O cache guarda vereditos em texto simples.** Ele não tem dado de contato, mas tem a categoria e a cidade de cada lead. Mantenha a pasta `cache/` fora do Git, como o `.gitignore` já faz.
 
 ## Onde reportar

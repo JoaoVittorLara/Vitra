@@ -25,12 +25,14 @@ A interface web existe desde a Fase 9. O autor conferiu cada compromisso em um n
 | Compromisso | Resultado |
 | --- | --- |
 | Tudo pelo teclado | Cumprido. Tab entre os controles, as setas para cima e para baixo entre os leads, Esc fecha o detalhe e Ctrl+Enter classifica. Testado. |
+| Menu | Cumprido. O botão de abrir e fechar tem `aria-expanded` e um rótulo que muda ("Abrir menu" ou "Fechar menu"). O item ativo tem `aria-current="page"`. Fechado, cada ícone mantém o nome no rótulo do link. No celular, Esc fecha o menu e devolve o foco ao botão. Testado. |
+| Troca de tela | Cumprido. O foco vai para o título da tela nova, e o leitor de tela anuncia a tela. O botão Voltar do navegador volta à tela anterior. Testado. |
 | Foco sempre visível | Cumprido. Contorno de 2 px, com contraste de 10,24:1 a 10,68:1. |
 | Status e prioridade além da cor | Cumprido. A tela escreve "bom lead", "descartar", "P1", "P2", "P3", "concorda" e "diverge". O modo escolhido leva um "✓". |
 | Rótulo em cada campo | Cumprido. O campo da chave é do tipo senha, com rótulo. Os botões têm texto. A tabela tem legenda e cabeçalhos de coluna. |
 | Erros e avisos em texto | Cumprido. O erro usa `role="alert"`. O lead selecionado é anunciado por uma frase curta numa região de status. |
-| Ampliação de 200% | Cumprido. Abaixo de 1180 px, os painéis empilham. Testado em 720 px (equivale a 200% em uma tela de 1440 px) e em 390 px, sem rolagem horizontal da página e com o nome do lead legível. |
-| Movimento reduzido | Implementado no CSS, que desliga animações e transições. Não foi testado com a preferência ligada. |
+| Ampliação de 200% | Cumprido. As colunas dependem do espaço ao lado do menu. Com menos de 900 px de conteúdo, os painéis empilham. Abaixo de 760 px de janela, o menu vira uma gaveta por cima da tela. Testado em 1440, 1366, 1280, 1024 e 390 px, sem rolagem horizontal. O nome do lead ficou com 178 px ou mais. |
+| Movimento reduzido | Implementado no CSS, que desliga animações e transições, inclusive as do menu, da troca de tela e dos números do dashboard. Não foi testado com a preferência ligada: o navegador de teste não emula essa preferência. |
 | Contraste de 7:1 | **Não cumprido.** O compromisso inicial era mais rígido do que o nível AA. A medida ficou em AA: o menor valor é 5,76:1, contra o mínimo de 4,5:1. |
 
 ### Contraste medido
@@ -55,7 +57,8 @@ A medição encontrou uma falha, que foi corrigida: a borda do campo da chave ti
 
 - Os selos do README são decorativos. O conteúdo deles se repete no texto.
 - Com um ranking na tela, as setas para cima e para baixo selecionam leads e não rolam a página. Use Tab ou a roda do mouse para rolar.
-- Na tela, os títulos do painel esquerdo vêm antes do título principal na ordem da página.
+- Na tela Nova análise, os títulos do painel de etapas vêm antes do título principal na ordem da página.
+- Os números do dashboard trocam dígito por dígito. Cada número tem um rótulo com o valor inteiro, para o leitor de tela não ler dígito por dígito. Isso não foi testado com um leitor de tela.
 - O nome do lead na tabela tem 21 px de altura. A linha inteira também é clicável. Os botões da tela têm 40 px. O nível AA do WCAG 2.2 pede 24 px.
 - A tela pede as fontes ao Google Fonts ao abrir. Sem internet, ela usa as fontes do sistema. Isso não foi testado.
 - O Vitra lê o que o CSV traz. Ele não corrige campos ausentes ou confusos na origem.

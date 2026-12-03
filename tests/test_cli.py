@@ -4,7 +4,8 @@ import pandas as pd
 import pytest
 
 from src import baseline, llm
-from src.cli import COLUNAS_DE_SAIDA, main, ranquear
+from src.cli import COLUNAS_DE_SAIDA, main, ranquear, ranquear_em_etapas
+from src.llm import Veredito
 from src.load import carregar_leads
 
 CSV_FICTICIO = Path(__file__).parent.parent / "data" / "leads_ficticios.csv"
@@ -95,3 +96,34 @@ def test_main_sem_chave_explica_como_rodar_sem_llm(tmp_path, capsys, monkeypatch
 
     assert codigo == 1
     assert "--classificador regras" in capsys.readouterr().err
+
+
+def test_ranquear_em_etapas_com_regras_inclui_colunas_das_regras():
+    leads = carregar_leads(CSV_FICTICIO).head(3)
+
+    etapas = list(ranquear_em_etapas(leads, "regras"))
+
+    assert len(etapas) == 1
+    tabela = etapas[0]["ranking"]
+    assert len(tabela) == 3
+    assert {"bom_lead_regras", "prioridade_regras", "motivo_regras", "do_cache"}.issubset(tabela.columns)
+    assert not tabela["do_cache"].any()
+
+
+def test_ranquear_em_etapas_com_llm_avisa_cache_e_guarda_regras(monkeypatch):
+    leads = carregar_leads(CSV_FICTICIO).head(2)
+    cache_por_lead = iter([True, False])
+
+    monkeypatch.setattr(llm, "veio_do_cache", lambda lead: next(cache_por_lead))
+    monkeypatch.setattr(llm, "classificar", lambda lead, cliente=None: Veredito(bom_lead=False, prioridade=3, motivo="Simulado."))
+
+    etapas = list(ranquear_em_etapas(leads, "llm"))
+
+    assert etapas[:2] == [
+        {"feitos": 1, "total": 2, "do_cache": True},
+        {"feitos": 2, "total": 2, "do_cache": False},
+    ]
+    tabela = etapas[2]["ranking"]
+    assert len(tabela) == 2
+    assert set(tabela["do_cache"]) == {True, False}
+    assert "bom_lead_regras" in tabela.columns

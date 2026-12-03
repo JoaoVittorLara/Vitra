@@ -127,3 +127,19 @@ def test_classificar_leads_devolve_um_veredito_por_lead():
 
     assert list(vereditos.columns) == ["lead_id", "empresa", "categoria", "bom_lead", "prioridade", "motivo"]
     assert vereditos["bom_lead"].tolist() == [True, False]
+
+
+@pytest.mark.parametrize(
+    ("mudancas", "motivo_esperado"),
+    [
+        ({"tem_site": True, "tipo_telefone": ""}, "Tem site próprio, com 1 canal de contato."),
+        ({"tem_instagram": True, "tipo_telefone": ""}, "Tem rede social, com 1 canal de contato."),
+    ],
+    ids=["só site próprio", "só uma rede social"],
+)
+def test_classificar_regras_do_operador_usa_singular_para_um_canal(mudancas, motivo_esperado):
+    veredito = classificar_regras_do_operador(um_lead(**{**SEM_CANAIS, **mudancas}))
+
+    assert veredito["bom_lead"] is True
+    assert veredito["prioridade"] == 2
+    assert veredito["motivo"] == motivo_esperado
