@@ -3,6 +3,7 @@
    Os tempos e as curvas de movimento seguem a escala da transitions.dev. */
 
 :root {
+  color-scheme: dark;
   --dur-rapida: 150ms;   /* fechar, troca de texto */
   --dur-media: 250ms;    /* indicador do menu, troca de tela, hover */
   --dur-painel: 400ms;   /* abrir o menu, entrada de tela */
@@ -23,6 +24,18 @@ a { color: inherit; text-decoration: none; }
 [hidden] { display: none !important; }
 ol, ul { list-style: none; }
 .ic { width: 18px; height: 18px; flex: none; }
+
+/* Barras de rolagem no visual escuro do Vitra (Chrome, Edge, Safari) */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-thumb { background: rgba(236, 211, 181, 0.24); border: 2px solid transparent; border-radius: var(--r-pill); background-clip: content-box; min-height: 36px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(236, 211, 181, 0.42); border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:active { background: var(--vinho-400); border: 2px solid transparent; background-clip: content-box; }
+/* Fallback exclusivo para Firefox (evita desativar ::-webkit-scrollbar no Chrome/Edge) */
+@supports (-moz-appearance: none) {
+  * { scrollbar-width: thin; scrollbar-color: rgba(236, 211, 181, 0.24) transparent; }
+}
 
 /* Só para leitores de tela */
 .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -63,6 +76,8 @@ ol, ul { list-style: none; }
 
 /* ---------- partes comuns ---------- */
 .top { display: flex; align-items: flex-end; justify-content: space-between; padding: 24px 28px 18px; border-bottom: 1px solid var(--linha); gap: 16px; flex-wrap: wrap; }
+.top > div { min-width: 0; flex: 1 1 240px; }
+.top .btn { flex: none; }
 .top h1 { font-size: 26px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
 .top .sub { font-family: var(--font-dado); font-size: 12px; color: var(--texto-2); margin-top: 6px; }
 
@@ -87,7 +102,7 @@ ol, ul { list-style: none; }
 .btn-sec:hover:not(:disabled) { background: var(--superficie-2); }
 .btn-ter { color: var(--texto-2); }
 .btn-ter:hover { color: var(--bege); }
-.kbd { font-family: var(--font-dado); font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(236,211,181,.25); opacity: .85; }
+.kbd { font-family: var(--font-dado); font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(236,211,181,.25); opacity: .85; white-space: nowrap; flex: none; }
 
 .aviso { margin-top: 12px; font-size: 12px; line-height: 1.45; border-radius: var(--r-md); padding: 10px 12px; border: 1px solid; }
 .aviso b { font-family: var(--font-dado); font-size: 11px; letter-spacing: .08em; margin-right: 6px; }
@@ -95,6 +110,10 @@ ol, ul { list-style: none; }
 .aviso.cuidado b { color: var(--atencao); }
 .aviso.atencao { color: #F6C4BA; background: rgba(240,138,122,.08); border-color: rgba(240,138,122,.35); }
 .aviso.atencao b { color: var(--erro); }
+.aviso.info { color: #C5D6E6; background: rgba(157,180,201,.08); border-color: rgba(157,180,201,.28); }
+.aviso.info b { color: var(--info); }
+.aviso-escopo { margin: 12px 28px 0; }
+.dash-aviso { margin-top: 0; }
 
 .cols { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 12px; }
 .cols span { font-family: var(--font-dado); font-size: 11px; padding: 2px 6px; border-radius: 4px; background: var(--superficie-2); color: var(--texto-2); }
@@ -102,8 +121,8 @@ ol, ul { list-style: none; }
 .cols span.simnao { color: var(--info); background: rgba(157,180,201,.08); }
 .cols-note, .nota { font-size: 12px; color: var(--texto-2); margin-top: 8px; }
 
-dl { display: grid; grid-template-columns: 1fr auto; font-family: var(--font-dado); font-size: 12px; }
-dl dt, dl dd { padding: 8px 0; border-bottom: 1px dashed var(--linha); }
+dl { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 12px; font-family: var(--font-dado); font-size: 12px; }
+dl dt, dl dd { padding: 8px 0; border-bottom: 1px dashed var(--linha); min-width: 0; overflow-wrap: anywhere; }
 dl dt { color: var(--texto-2); }
 dl dd { color: var(--bege); text-align: right; }
 
@@ -204,11 +223,20 @@ td.num { font-family: var(--font-dado); font-size: 13px; color: var(--texto-2); 
 .field input:focus { border-color: var(--bege-300); box-shadow: 0 0 0 3px rgba(236,211,181,.12); }
 .field small { display: block; font-size: 12px; color: var(--texto-2); margin-top: 6px; }
 
-/* ---------- nova análise: 3 painéis ---------- */
+/* ---------- nova análise: 3 painéis redimensionáveis ---------- */
 #tela-nova { height: 100%; }
-.app { display: grid; grid-template-columns: 296px minmax(0, 1fr) 380px; height: 100%; }
+.app { --side-w-padrao: 296px; --det-w-padrao: 380px; display: grid; grid-template-columns: var(--side-w, var(--side-w-padrao)) 1px minmax(0, 1fr) 1px var(--det-w, var(--det-w-padrao)); height: 100%; }
 
-.side { background: var(--superficie-1); border-right: 1px solid var(--linha); display: flex; flex-direction: column; padding: 20px; gap: 16px; overflow-y: auto; }
+.divisor { position: relative; background: var(--linha); cursor: col-resize; touch-action: none; z-index: 15; }
+.divisor::before { content: ""; position: absolute; inset: 0 -5px; } /* área clicável de 11 px centrada na borda de 1 px */
+.divisor::after { content: ""; position: absolute; top: 0; bottom: 0; left: -1px; width: 3px; background: transparent; transition: background var(--dur-rapida) var(--ease-suave) 80ms; }
+.divisor:hover::after { background: var(--vinho-400); }
+.divisor.ativo::after { background: var(--vinho-400); transition-delay: 0ms; }
+.divisor:focus-visible { outline: 2px solid var(--bege-300); outline-offset: 0; }
+.divisor:focus-visible::after { background: var(--bege-300); transition-delay: 0ms; }
+body.redimensionando { cursor: col-resize; user-select: none; }
+
+.side { background: var(--superficie-1); display: flex; flex-direction: column; padding: 18px; gap: 16px; overflow-y: auto; min-width: 0; container: painel-side / inline-size; }
 .steps { display: grid; gap: 2px; }
 .stp { display: grid; grid-template-columns: 24px 1fr; gap: 12px; padding: 8px 10px; border-radius: var(--r-md); align-items: start; transition: background var(--dur-media) var(--ease-suave); }
 .stp .c { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-family: var(--font-dado); font-size: 11px; box-shadow: inset 0 0 0 1px var(--linha-forte); color: var(--texto-2); transition: background var(--dur-media) var(--ease-suave), color var(--dur-media); }
@@ -229,16 +257,16 @@ td.num { font-family: var(--font-dado); font-size: 13px; color: var(--texto-2); 
 .file small { font-family: var(--font-dado); font-size: 11px; color: var(--texto-2); }
 
 /* O bloco de classificar fica preso ao pé do trilho: o botão principal aparece sem rolar. */
-.run { margin-top: auto; display: grid; gap: 10px; position: sticky; bottom: -20px; margin-bottom: -20px; padding: 14px 0 20px; background: var(--superficie-1); box-shadow: 0 -1px 0 var(--linha), 0 -16px 16px -16px var(--preto); }
+.run { margin-top: auto; display: grid; gap: 10px; position: sticky; bottom: -18px; margin-bottom: -18px; padding: 14px 0 18px; background: var(--superficie-1); box-shadow: 0 -1px 0 var(--linha), 0 -16px 16px -16px var(--preto); }
 .run .eyebrow { margin-bottom: 0; }
-.run .aviso { margin-top: 0; }
+.run .aviso, .run .nota { margin-top: 0; }
 .prog-l { display: flex; justify-content: space-between; gap: 8px; font-family: var(--font-dado); font-size: 11px; color: var(--texto-2); }
 progress { appearance: none; -webkit-appearance: none; width: 100%; height: 4px; border: 0; border-radius: 4px; background: var(--superficie-3); overflow: hidden; }
 progress::-webkit-progress-bar { background: var(--superficie-3); }
 progress::-webkit-progress-value { background: var(--bege-300); transition: width var(--dur-media) var(--ease-suave); }
 progress::-moz-progress-bar { background: var(--bege-300); }
 
-.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.main { display: flex; flex-direction: column; min-width: 0; overflow: hidden; container: painel-main / inline-size; }
 #resultado { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 #resultado .tbl-wrap { flex: 1; }
 .metrics { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 1px solid var(--linha); }
@@ -255,7 +283,7 @@ progress::-moz-progress-bar { background: var(--bege-300); }
 .chip .n { font-family: var(--font-dado); font-size: 11px; opacity: .8; }
 
 /* ---------- painel de detalhe ---------- */
-.det { background: var(--superficie-1); border-left: 1px solid var(--linha); overflow-y: auto; display: flex; flex-direction: column; }
+.det { background: var(--superficie-1); overflow-y: auto; display: flex; flex-direction: column; min-width: 0; container: painel-det / inline-size; }
 /* Troca de lead: o conteúdo entra com 4 px de viagem (receita "text swap" da transitions.dev). */
 .det.troca > * { animation: det-in var(--dur-media) var(--ease-suave) both; }
 .det.troca > :nth-child(2) { animation-delay: 40ms; }
@@ -278,29 +306,78 @@ progress::-moz-progress-bar { background: var(--bege-300); }
 .cmp .rule { font-size: 12px; color: var(--texto-2); margin-top: 8px; white-space: normal; }
 .det-f { margin-top: auto; padding: 16px 24px; display: flex; gap: 8px; border-top: 1px solid var(--linha); font-size: 12px; color: var(--texto-2); align-items: center; flex-wrap: wrap; }
 
+/* ---------- adaptação interna por coluna da Nova análise ----------
+   Cada coluna observa a própria largura para se ajustar enquanto o usuário arrasta as divisórias. */
+
+@container painel-side (max-width: 248px) {
+  .stp { gap: 8px; padding: 6px 8px; }
+  .card { padding: 12px; }
+  .drop { padding: 10px; }
+  .btn { padding: 6px 12px; font-size: 13px; text-align: center; }
+  .run .kbd { display: none; }
+  .prog-l { flex-wrap: wrap; }
+}
+
+@container painel-main (max-width: 780px) {
+  thead th, tbody td { padding-left: 8px; padding-right: 8px; }
+  thead th:first-child, tbody td:first-child { padding-left: 20px; }
+  .top, .bar { padding-left: 20px; padding-right: 20px; }
+  .aviso-escopo { margin-left: 20px; margin-right: 20px; }
+  .m { padding: 14px 18px; }
+}
+
+/* Sai a coluna "Regras". O painel de detalhe e o filtro "Divergências" mostram a mesma informação. */
+@container painel-main (max-width: 700px) {
+  thead th:nth-child(7), tbody td:nth-child(7) { display: none; }
+}
+
+/* Coluna central estreita: "Site" e "Avaliações" ficam no painel de detalhe. */
+@container painel-main (max-width: 610px) {
+  thead th:nth-child(4), tbody td:nth-child(4), thead th:nth-child(6), tbody td:nth-child(6) { display: none; }
+}
+
+@container painel-main (max-width: 620px) {
+  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .m:nth-child(2) { border-right: 0; }
+  .m:nth-child(-n+2) { border-bottom: 1px solid var(--linha); }
+}
+
+@container painel-main (max-width: 440px) {
+  .top { padding: 18px 16px 14px; }
+  .top h1 { font-size: 22px; }
+  .bar, .m { padding-left: 16px; padding-right: 16px; }
+  .aviso-escopo { margin-left: 16px; margin-right: 16px; }
+  .vazio { padding: 32px 16px; }
+  .m .v { font-size: 22px; }
+  thead th:first-child, tbody td:first-child { padding-left: 16px; }
+  .nm { min-width: 120px; }
+}
+
+@container painel-det (max-width: 320px) {
+  .det-vazio { padding: 20px 16px; }
+  .det-h { padding: 18px 16px 16px; }
+  .det-h h2 { font-size: 19px; line-height: 24px; }
+  .det-s { padding: 16px; }
+  .motivo { font-size: 17px; line-height: 25px; padding-left: 12px; }
+  .meta { padding-left: 14px; }
+  .cmp { grid-template-columns: minmax(0, 1fr); }
+  .det-f { padding: 14px 16px; }
+}
+
 /* ---------- larguras ----------
    As regras olham o espaço que sobra ao lado do menu (o container "conteudo"), e não a janela.
    Assim a tela se ajusta sozinha quando o menu abre ou fecha. */
 
-/* Notebook comum: painéis laterais mais estreitos e células mais justas. */
+/* Notebook comum: larguras padrão mais compactas (sem sobrescrever o ajuste manual do usuário). */
 @container conteudo (max-width: 1400px) {
-  .app { grid-template-columns: 272px minmax(0, 1fr) 320px; }
-  .main thead th, .main tbody td { padding-left: 8px; padding-right: 8px; }
-  .main thead th:first-child, .main tbody td:first-child { padding-left: 20px; }
-  .top, .bar { padding-left: 20px; padding-right: 20px; }
-  .m { padding: 16px 20px; }
+  .app { --side-w-padrao: 272px; --det-w-padrao: 320px; }
+  .tela:not(#tela-nova) .top { padding-left: 20px; padding-right: 20px; }
   .dash, .config { padding-left: 20px; padding-right: 20px; }
 }
 
-/* Sai a coluna "Regras". O painel de detalhe e o filtro "Divergências" mostram a mesma informação. */
-@container conteudo (max-width: 1260px) {
-  .main thead th:nth-child(7), .main tbody td:nth-child(7) { display: none; }
-}
-
-/* Menu aberto num notebook: painéis ainda mais estreitos. "Site" e "Avaliações" ficam no painel de detalhe. */
+/* Menu aberto num notebook: larguras padrão ainda mais compactas e KPIs do Dashboard em 2 colunas. */
 @container conteudo (max-width: 1180px) {
-  .app { grid-template-columns: 248px minmax(0, 1fr) 280px; }
-  .main thead th:nth-child(4), .main tbody td:nth-child(4), .main thead th:nth-child(6), .main tbody td:nth-child(6) { display: none; }
+  .app { --side-w-padrao: 248px; --det-w-padrao: 280px; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -308,24 +385,20 @@ progress::-moz-progress-bar { background: var(--bege-300); }
 @container conteudo (max-width: 900px) {
   #tela-nova, .app { height: auto; }
   .app { grid-template-columns: minmax(0, 1fr); }
+  .divisor { display: none; }
   .side, .det { border: 0; border-bottom: 1px solid var(--linha); overflow: visible; }
   .main { overflow: visible; }
-  .main thead th:nth-child(4), .main tbody td:nth-child(4), .main thead th:nth-child(6), .main tbody td:nth-child(6) { display: table-cell; }
-  .metrics { grid-template-columns: repeat(2, 1fr); }
-  .m:nth-child(2) { border-right: 0; }
-  .m:nth-child(-n+2) { border-bottom: 1px solid var(--linha); }
   .run { position: static; margin: 0; padding: 0; box-shadow: none; background: none; } /* empilhado, o bloco acompanha o fluxo da página */
   .dash-grade, .config { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Celular: na tabela de leads ficam prioridade, lead, veredito e nota. */
+/* Celular: ajustes das outras telas (a tabela da Nova análise já se adapta pelo painel-main). */
 @container conteudo (max-width: 640px) {
-  .main thead th:nth-child(4), .main tbody td:nth-child(4), .main thead th:nth-child(6), .main tbody td:nth-child(6) { display: none; }
   .tbl-hist th:nth-child(3), .tbl-hist td:nth-child(3), .tbl-hist th:nth-child(6), .tbl-hist td:nth-child(6) { display: none; }
-  .top { padding: 20px 16px 14px; }
-  .bar, .m, .dash, .config { padding-left: 16px; padding-right: 16px; }
-  .main thead th:first-child, .main tbody td:first-child, .tbl-hist th:first-child, .tbl-hist td:first-child { padding-left: 16px; }
-  .vazio { padding: 32px 16px; }
+  .tela:not(#tela-nova) .top { padding: 20px 16px 14px; }
+  .dash, .config { padding-left: 16px; padding-right: 16px; }
+  .tbl-hist th:first-child, .tbl-hist td:first-child { padding-left: 16px; }
+  .tela:not(#tela-nova) .vazio { padding: 32px 16px; }
   .kpi .v { font-size: 28px; }
   .barra { grid-template-columns: 84px minmax(0, 1fr) 72px; gap: 8px; }
 }

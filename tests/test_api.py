@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import api
-from src import historico, llm
+from src import config, historico, llm
 from src.llm import Veredito
 
 CSV_FICTICIO = Path(__file__).parent.parent / "data" / "leads_ficticios.csv"
@@ -51,13 +51,31 @@ def llm_simulada(monkeypatch):
 
 def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     pagina = cliente.get("/")
+    estilo = cliente.get("/style.css")
+    script = cliente.get("/app.js")
     icones = cliente.get("/assets/icones.svg")
 
     assert pagina.status_code == 200
     assert "Vitra" in pagina.text
-    assert cliente.get("/style.css").status_code == 200
+    assert 'id="nota-tempo"' in pagina.text
+    assert 'id="aviso-escopo"' in pagina.text
+    assert 'id="aviso-exemplo"' in pagina.text
+    assert 'data-divisor="side"' in pagina.text
+    assert 'data-divisor="det"' in pagina.text
+    assert "no-store" in pagina.headers.get("cache-control", "")
+    assert "etag" not in pagina.headers
+    assert "last-modified" not in pagina.headers
+    assert estilo.status_code == 200
+    assert "no-store" in estilo.headers.get("cache-control", "")
+    assert "etag" not in estilo.headers
+    assert "color-scheme: dark" in estilo.text
+    assert "::-webkit-scrollbar" in estilo.text
+    assert "@supports (-moz-appearance: none)" in estilo.text
+    assert "not selector(::-webkit-scrollbar)" not in estilo.text
     assert cliente.get("/vitra-tokens.css").status_code == 200
-    assert cliente.get("/app.js").status_code == 200
+    assert script.status_code == 200
+    assert "no-store" in script.headers.get("cache-control", "")
+    assert "etag" not in script.headers
     assert icones.status_code == 200
     assert "<symbol" in icones.text
 
@@ -68,6 +86,7 @@ def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
     resposta = cliente.get("/api/info")
 
     assert resposta.json()["chave_no_env"] is True
+    assert resposta.json()["versao"] == config.VERSAO
     assert "chave-secreta" not in resposta.text
 
 
@@ -227,3 +246,15 @@ def test_painel_e_lista_somam_as_analises_gravadas(cliente):
 @pytest.mark.parametrize("id_ruim", ["nao-existe", "..%2F..%2Fapi.py", "20261115-120000-abcdef"])
 def test_historico_com_id_invalido_devolve_404(cliente, id_ruim):
     assert cliente.get(f"/api/historico/{id_ruim}").status_code == 404
+
+
+def test_escolher_porta_pula_porta_ocupada(monkeypatch):
+    monkeypatch.setattr(api, "porta_livre", lambda porta: porta == 8001)
+
+    assert api.escolher_porta(8000, tentativas=5) == 8001
+
+
+def test_escolher_porta_devolve_none_quando_todas_estao_ocupadas(monkeypatch):
+    monkeypatch.setattr(api, "porta_livre", lambda porta: False)
+
+    assert api.escolher_porta(8000, tentativas=5) is None

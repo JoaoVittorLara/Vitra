@@ -5,7 +5,9 @@ Não há regra de classificação aqui. Para abrir a tela: python api.py
 
 import io
 import json
+import socket
 import threading
+import urllib.request
 import webbrowser
 from collections.abc import Iterable
 from pathlib import Path
@@ -25,12 +27,32 @@ RAIZ = Path(__file__).parent
 LIMITE_BYTES = 5 * 1024 * 1024  # um CSV do Prospecta com milhares de leads fica bem abaixo de 5 MB
 ENDERECO, PORTA = "127.0.0.1", 8000  # só esta máquina acessa o servidor
 
-app = FastAPI(title="Vitra")
+app = FastAPI(title="Vitra", version=config.VERSAO)
+
+
+@app.middleware("http")
+async def sem_cache_na_tela(request, call_next):
+    """Impede o navegador de guardar HTML, CSS e JS locais em cache e misturar versões."""
+    sem_cache = request.url.path == "/" or request.url.path.endswith((".html", ".css", ".js"))
+    if sem_cache:
+        request.scope["headers"] = [
+            (k, v) for k, v in request.scope.get("headers", []) if k.lower() not in (b"if-none-match", b"if-modified-since")
+        ]
+    response = await call_next(request)
+    if sem_cache:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+        for cab in ("etag", "last-modified"):
+            if cab in response.headers:
+                del response.headers[cab]
+    return response
 
 
 class Info(BaseModel):
     """O que a tela precisa saber para explicar o processo. Nunca inclui a chave."""
 
+    versao: str
     modelo: str
     versao_prompt: str
     chave_no_env: bool
@@ -84,6 +106,7 @@ def mensagem_de_erro(erro: Exception) -> str:
 @app.get("/api/info")
 def info() -> Info:
     return Info(
+        versao=config.VERSAO,
         modelo=config.MODELO,
         versao_prompt=config.VERSAO_PROMPT,
         chave_no_env=config.tem_chave(),
@@ -160,6 +183,48 @@ def analise_do_historico(id_analise: str) -> dict:
 app.frontend("/", directory=RAIZ / "web")
 
 
+def vitra_ativo(porta: int) -> bool:
+    """Confere se já há uma instância do Vitra respondendo nesta porta em 127.0.0.1."""
+    try:
+        with urllib.request.urlopen(f"http://{ENDERECO}:{porta}/api/info", timeout=0.5) as resp:
+            dados = json.loads(resp.read().decode("utf-8"))
+        return resp.status == 200 and "campos_para_llm" in dados
+    except (OSError, ValueError):
+        return False
+
+
+def porta_livre(porta: int) -> bool:
+    """Testa se a porta está livre em 127.0.0.1 (sem SO_REUSEADDR para detecção fiel no Windows)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        try:
+            s.bind((ENDERECO, porta))
+            return True
+        except OSError:
+            return False
+
+
+def escolher_porta(inicial: int = PORTA, tentativas: int = 10) -> int | None:
+    """Devolve a primeira porta livre em 127.0.0.1 a partir de `inicial`, ou None."""
+    for porta in range(inicial, inicial + tentativas):
+        if porta_livre(porta):
+            return porta
+    return None
+
+
 if __name__ == "__main__":
-    threading.Timer(1.5, webbrowser.open, [f"http://{ENDERECO}:{PORTA}"]).start()
-    uvicorn.run(app, host=ENDERECO, port=PORTA)
+    if not porta_livre(PORTA) and vitra_ativo(PORTA):
+        base = f"http://{ENDERECO}:{PORTA}"
+        print(f"O Vitra v{config.VERSAO} já está aberto em {base}. Abrindo no navegador...")
+        webbrowser.open(f"{base}/?v={config.VERSAO}")
+    else:
+        porta = escolher_porta()
+        if porta is None:
+            print(f"As portas {PORTA} a {PORTA + 9} estão ocupadas. Feche outro servidor local e tente de novo.")
+        else:
+            base = f"http://{ENDERECO}:{porta}"
+            if porta != PORTA:
+                print(f"A porta {PORTA} está em uso por outro programa. Abrindo o Vitra v{config.VERSAO} em {base} ...")
+            else:
+                print(f"Abrindo o Vitra v{config.VERSAO} em {base} ...")
+            threading.Timer(1.5, webbrowser.open, [f"{base}/?v={config.VERSAO}"]).start()
+            uvicorn.run(app, host=ENDERECO, port=porta)

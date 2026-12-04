@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 03/12/2026, com Python 3.14.7 no Windows 11. 101 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 04/12/2026, com Python 3.14.7 no Windows 11. 104 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -53,14 +53,14 @@ O projeto responde a duas perguntas:
 ```
 CSV do Prospecta
       │
-   load.py ........ lê o CSV, remove os contatos e cria um identificador por lead
+  Limpeza ........ lê o CSV, remove os contatos e cria um identificador por lead
       │
-      ├── baseline.py ... regras em código, sem LLM
-      ├── llm.py ........ envia o lead à LLM, valida a resposta e usa o cache
+      ├── Regras ........ aplica o critério em código, offline e sem custo
+      ├── IA (LLM) ...... envia os dados sem contato à IA, valida e guarda no cache
       │
-  evaluate.py ..... compara os vereditos com o gabarito
+  Avaliação ...... compara os vereditos com o gabarito manual
       │
-    cli.py ........ grava o CSV ranqueado
+  Ranking ........ gera o CSV ranqueado (ou exibe na interface web)
 ```
 
 - **Veredito:** a resposta para um lead. Tem `bom_lead` (sim ou não), `prioridade` (1 a 3) e `motivo`.
@@ -95,10 +95,10 @@ As matrizes de confusão estão em [results/metricas_teste_v3.md](results/metric
 Aplicadas nesta ordem. A primeira que serve decide.
 
 1. Nota abaixo de 4,0, ou sem nota: não vale entrar em contato.
-2. Tem rede social: vale a pena.
-3. Tem site próprio e outros canais: vale a pena. Os dados não dizem se o site é bom.
+2. Tem rede social: vale a pena. Os dados não dizem se a rede social é boa ou não.
+3. Tem site próprio e outros canais: vale a pena se conseguir fazer melhor. Os dados não dizem se o site é bom ou não.
 4. Só WhatsApp: vale entrar em contato, com chance baixa.
-5. Só telefone fixo: não vale. Quem não quis nem WhatsApp dificilmente investe em um site.
+5. Só telefone fixo: não vale.
 
 ## Versões do prompt
 
@@ -138,7 +138,7 @@ O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou du
 | se tem site, WhatsApp, e-mail, Instagram, Facebook e LinkedIn (sim ou não) | endereço, CEP e link do Google Maps |
 | se o "site" é só um perfil de rede social | status e anotações do Prospecta |
 
-O `load.py` remove as colunas de contato antes de qualquer outra etapa. Um teste confere que nenhum e-mail, telefone ou link sai dele.
+O Vitra remove as colunas de contato antes de qualquer outra etapa. Testes automatizados conferem que nenhum e-mail, telefone ou link sai dessa limpeza.
 
 ## Como se compara
 
@@ -157,11 +157,11 @@ Com um critério de 5 regras, o modo `regras` faz o mesmo trabalho de graça. O 
 ## Limitações
 
 - **O gabarito segue as mesmas 5 regras.** O autor escreveu os 30 vereditos. Depois, 10 deles foram revisados para seguir as regras que ele mesmo ditou. Por isso as regras em código acertam 100% por construção. A comparação mede se a LLM aplica o critério tão bem quanto o código, e não se ela julga melhor que uma pessoa.
-- **São 30 leads fictícios.** Com tão poucos, um lead muda a acurácia em 5 pontos.
-- **Faltam dados que o especialista usa.** O Prospecta não exporta se a rede social teve post recente nem se o site é bom.
+- **São 30 leads fictícios (não são empresas reais).** As 30 empresas de `data/leads_ficticios.csv` foram criadas apenas para testar as ferramentas do Vitra (nomes, endereços, domínios `.example` e telefones são inventados). Com tão poucos leads, um acerto ou erro muda a acurácia em 5 pontos.
+- **Faltam dados que o especialista usa.** O Prospecta não exporta comentários do Google Maps, qualidade do atendimento ou do site, nem se a rede social teve post recente. A LLM também não recebe o nome da empresa, então não identifica se é franquia.
 - **A prioridade não é medida.** As métricas olham só o campo `bom_lead`.
 - **O gabarito não está no repositório.** Para reproduzir as métricas, escreva `data/gabarito_ajuste.csv` e `data/gabarito_teste.csv` com as colunas `lead_id`, `bom_lead` (`sim` ou `não`), `prioridade` e `motivo`.
-- **Um provedor só.** O projeto usa o Groq. Para trocar, altere `src/config.py` e `src/llm.py`.
+- **Um provedor só.** O projeto usa o Groq como provedor padrão de IA.
 - **Testado só no Windows 11.** O código é Python puro e deve rodar em Linux e macOS, mas ninguém conferiu.
 - **A tela pede as fontes ao Google Fonts ao abrir.** Isso atrasa a primeira renderização em cerca de 1 segundo. O comportamento sem internet não foi testado.
 - **O CSV é entrada não confiável.** Os campos de texto (categoria, bairro e cidade) vão à LLM. Um CSV feito de má-fé pode tentar influenciar o veredito. A validação limita a resposta ao formato do veredito, mas não impede um veredito errado. Não há teste contra esse caso. Veja [SECURITY.md](SECURITY.md).
@@ -170,7 +170,7 @@ Com um critério de 5 regras, o modo `regras` faz o mesmo trabalho de graça. O 
 
 - **R$ 0,00.** O projeto usa o plano gratuito do Groq.
 - **Limites da chave gratuita, medidos em 13/11/2026:** 1.000 pedidos por dia e 8.000 tokens por minuto.
-- **Tempo:** 20 leads levaram cerca de 2 minutos, com as esperas do limite por minuto.
+- **Tempo:** 20 leads levaram cerca de 2 minutos, com as esperas do limite por minuto. Em uso real pela tela, 92 leads novos levaram de 12 a 14 minutos (17 já estavam no cache).
 - **Cada lead novo gasta um pedido.** Um lead já classificado vem do cache e não gasta nada.
 - **Um CSV com mais de 1.000 leads novos não termina em um dia no modo LLM.** O modo `regras` não tem limite.
 
@@ -181,7 +181,7 @@ O Vitra não coleta dados. Ele lê o CSV que o Prospecta exporta. A coleta no Go
 - **Dados reais ficam fora do Git.** Use `data/real/`. Nunca ponha lead real, telefone, e-mail, cache ou gabarito no repositório público.
 - **LGPD.** Nome, telefone e e-mail de uma empresa individual podem ser dados pessoais. Use para contato comercial legítimo e atenda ao pedido de quem quiser sair da lista. Isto não é aconselhamento jurídico.
 - **A LLM só recebe dados sem contato.** O CSV ranqueado também não traz contato. Ele fica ao lado do CSV de entrada.
-- **O ranking é uma lista para verificar.** Quem vende decide quem ligar.
+- **O ranking é uma ferramenta auxiliar para apoiar o contato com clientes.** A análise é feita por IAs que podem cometer erros (ou por regras fixas sobre dados incompletos) e não substitui a revisão de quem vende antes de ligar.
 - **Respeite os limites da chave.** A chave gratuita aceita 1.000 pedidos por dia e 8.000 tokens por minuto. A interface mostra esse aviso.
 
 ## Perguntas frequentes
@@ -246,7 +246,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 101 testes não chamam a API: eles usam um cliente simulado.
+Os 104 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -284,7 +284,7 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 - O texto do CSV aparece como texto. Ele nunca vira HTML.
 - O modo LLM mostra o limite da chave gratuita: 1.000 pedidos por dia e 8.000 tokens por minuto.
 
-**O que a tela não faz:** calcular acurácia. Um CSV qualquer não tem gabarito. As métricas continuam na linha de comando.
+**O que a tela não faz:** calcular acurácia (um CSV qualquer não tem gabarito; as métricas continuam na linha de comando), abrir sites ou redes sociais, ler comentários do Maps, identificar franquias, avaliar atendimento ou entrar em contato com leads.
 
 <details>
 <summary><strong>Estrutura do repositório</strong></summary>
@@ -309,8 +309,9 @@ Vitra/
 │   ├── config.py                       único arquivo que lê o modelo e a chave
 │   ├── cli.py                          linha de comando
 │   └── historico.py                    grava e soma as análises da tela
-├── tests/                              101 testes
+├── tests/                              104 testes
 ├── results/                            métricas e vereditos de cada execução
+├── CHANGELOG.md                        histórico de versões (SemVer)
 ├── .env.example                        modelo do arquivo de chaves
 ├── requirements.txt                    versões das bibliotecas
 ├── SECURITY.md                         o que reportar e como proteger a chave

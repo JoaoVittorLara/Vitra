@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vitra — Qualificador de leads</title>
-<link rel="stylesheet" href="vitra-tokens.css">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-2">
+<link rel="stylesheet" href="style.css?v=0.9.0-2">
 </head>
 <body>
 <div class="shell" id="shell" data-menu="aberto">
@@ -42,11 +42,12 @@
       <section class="vazio" id="dash-vazio" hidden>
         <h2>Nenhuma análise ainda</h2>
         <p>Cada CSV que você classificar entra no histórico. O dashboard soma todos: arquivos, empresas, nota média e bons leads.</p>
-        <p>Comece por uma nova análise. Sem um CSV agora? Use os dados de exemplo: são 30 empresas fictícias.</p>
+        <p>Comece por uma nova análise. Sem um CSV agora? Use os dados de exemplo: são 30 empresas inventadas (não são reais), criadas só para testar as ferramentas do Vitra.</p>
         <a class="btn btn-sec" href="#/nova">Fazer a primeira análise</a>
       </section>
 
       <div class="dash" id="dash-dados" hidden>
+        <div class="aviso info dash-aviso"><b>AVISO</b> Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises feitas por IA podem cometer erros e não substituem a sua revisão comercial.</div>
         <div class="kpis" id="kpis"></div>
         <div class="dash-grade">
           <section class="painel" aria-labelledby="t-dist">
@@ -70,8 +71,8 @@
 
     <!-- ========== Nova análise ========== -->
     <section class="tela" id="tela-nova" data-tela="nova" aria-labelledby="titulo" hidden>
-      <div class="app">
-        <aside class="side" aria-label="Etapas da classificação">
+      <div class="app" id="nova-app">
+        <aside class="side" id="painel-etapas" aria-label="Etapas da classificação">
           <ol class="steps" id="etapas">
             <li class="stp" data-etapa="1"><span class="c" aria-hidden="true">1</span><div><b>Enviar CSV</b><small></small></div></li>
             <li class="stp" data-etapa="2"><span class="c" aria-hidden="true">2</span><div><b>Modo e chave</b><small></small> <a class="lnk" href="#/config">Alterar</a></div></li>
@@ -93,6 +94,7 @@
               <div class="file"><div class="ic-csv" aria-hidden="true">CSV</div><div><b id="arq-nome"></b><small id="arq-conta"></small></div></div>
               <div class="cols" id="arq-colunas"></div>
               <p class="cols-note">Riscadas: não saem do seu computador. Com "sim/não": a LLM só sabe se o canal existe.</p>
+              <div class="aviso cuidado" id="aviso-exemplo-arq" hidden></div>
             </div>
           </section>
 
@@ -102,9 +104,12 @@
             <progress id="prog" value="0" max="1" aria-labelledby="t-classificar"></progress>
             <div class="aviso cuidado" id="aviso-espera" hidden></div>
             <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
+            <p class="nota" id="nota-tempo" hidden></p>
             <button type="button" class="btn btn-pri" id="classificar" disabled>Classificar <span class="kbd" aria-hidden="true">Ctrl ↵</span></button>
           </section>
         </aside>
+
+        <div class="divisor" data-divisor="side" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de etapas" aria-controls="painel-etapas" aria-valuemin="210" aria-valuemax="520" aria-valuenow="296" tabindex="0" title="Arraste para redimensionar · duplo clique restaura"></div>
 
         <main class="main">
           <div class="top">
@@ -119,11 +124,13 @@
             <h2>Comece pelo arquivo</h2>
             <p>Envie o CSV que o Prospecta exporta: 21 colunas, separadas por ponto e vírgula.</p>
             <p>O Vitra remove telefone, e-mail e links antes de classificar. O ranking sai com um veredito e um motivo para cada lead.</p>
-            <p>Sem um CSV agora? Use os dados de exemplo: são 30 empresas fictícias.</p>
+            <p>Sem um CSV agora? Use os dados de exemplo: são 30 empresas inventadas (não são reais), criadas só para testar as ferramentas do Vitra.</p>
           </section>
 
           <div id="resultado" hidden>
             <div class="metrics" id="metricas"></div>
+            <div class="aviso info aviso-escopo" id="aviso-escopo"></div>
+            <div class="aviso cuidado aviso-escopo" id="aviso-exemplo" hidden></div>
             <div class="bar" id="filtros" role="group" aria-label="Filtrar leads"></div>
             <div class="tbl-wrap">
               <table>
@@ -134,6 +141,8 @@
             </div>
           </div>
         </main>
+
+        <div class="divisor" data-divisor="det" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de detalhe" aria-controls="det" aria-valuemin="240" aria-valuemax="680" aria-valuenow="380" tabindex="0" title="Arraste para redimensionar · duplo clique restaura"></div>
 
         <aside class="det" id="det" aria-label="Detalhe do lead"></aside>
       </div>
@@ -199,6 +208,6 @@
 </div>
 
 <p class="so-leitor" role="status" id="status"></p>
-<script src="app.js"></script>
+<script src="app.js?v=0.9.0-2"></script>
 </body>
 </html>

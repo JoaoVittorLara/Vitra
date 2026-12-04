@@ -80,6 +80,14 @@ function lembrado(chave) {
   }
 }
 
+function esquecer(chave) {
+  try {
+    localStorage.removeItem(chave);
+  } catch {
+    // navegador sem localStorage
+  }
+}
+
 function abrirMenu(aberto, lembrar = true) {
   shell.dataset.menu = aberto ? "aberto" : "fechado";
   const botao = $("#menu-botao");
@@ -331,6 +339,17 @@ async function carregarArquivo(arquivo, nome) {
   );
   $("#resumo-arquivo").hidden = false;
   $("#aviso-erro").hidden = true;
+  const avisoArq = $("#aviso-exemplo-arq");
+  if (avisoArq) {
+    const ehExemplo = nome === "leads_ficticios.csv";
+    avisoArq.hidden = !ehExemplo;
+    if (ehExemplo) {
+      avisoArq.replaceChildren(
+        el("b", { text: "DADOS DE TESTE" }),
+        " Estas 30 empresas não são reais. Elas foram criadas apenas para testar as ferramentas do Vitra.",
+      );
+    }
+  }
   anunciar(`Arquivo ${nome} carregado, com ${estado.linhas} linhas.`);
   desenharTudo();
 }
@@ -366,10 +385,10 @@ function desenharModo() {
   const llm = modoEscolhido() === "llm";
   $("#bloco-chave").hidden = !llm;
   $("#aviso-limites").hidden = !llm;
-  $("#nav-modo").textContent = llm ? `LLM · ${info.modelo}` : "Regras em código";
+  $("#nav-modo").textContent = `v${info.versao} · ${llm ? info.modelo : "Regras em código"}`;
   $("#nota-modo").textContent = llm
-    ? `A LLM (${info.modelo}) aplica o critério do prompt ${info.versao_prompt} e escreve o motivo de cada lead.`
-    : "As regras do especialista, em código. Sem chave, sem internet e sem limite.";
+    ? `A LLM (${info.modelo}) aplica o critério do prompt ${info.versao_prompt} e escreve o motivo de cada lead. É uma ferramenta auxiliar: IAs podem cometer erros.`
+    : "As regras do especialista, em código. Sem chave, sem internet e sem limite. Ferramenta auxiliar para priorizar contatos.";
   $("#nota-chave").textContent = info.chave_no_env
     ? "Há uma chave no arquivo .env. Este campo é opcional. O servidor não salva a chave."
     : "Cole a sua chave. Ela vale só para este pedido. O servidor não salva a chave.";
@@ -378,6 +397,7 @@ function desenharModo() {
     " ",
     `A chave gratuita aceita ${numero(info.pedidos_por_dia)} pedidos por dia e ${numero(info.tokens_por_minuto)} tokens por minuto. ` +
       `Cada lead novo gasta um pedido. Um CSV com mais de ${numero(info.pedidos_por_dia)} leads novos não termina em um dia. ` +
+      "Na prática, cerca de 90 a 100 leads novos levam de 12 a 14 minutos por causa das pausas do limite por minuto. " +
       "Leads já classificados vêm do cache. O modo regras não tem limite.",
   );
 }
@@ -386,6 +406,7 @@ function desenharSistema() {
   const info = estado.info;
   const linha = (rotulo, valor) => [el("dt", { text: rotulo }), el("dd", { text: valor })];
   $("#sistema").replaceChildren(
+    ...linha("versão", `v${info.versao}`),
     ...linha("modelo", info.modelo),
     ...linha("prompt", info.versao_prompt),
     ...linha("chave no .env", simNao(info.chave_no_env)),
@@ -483,6 +504,14 @@ setInterval(() => {
   $("#aviso-espera").hidden = false;
 }, 1000);
 
+// Estimativa baseada na medição real na chave gratuita do Groq (92 leads novos em 12 a 14 min).
+function estimativaTempo(linhas) {
+  if (linhas <= 15) return "No modo LLM gratuito, até 15 leads novos costumam terminar em menos de 2 min. Leads já no cache são imediatos.";
+  const min = Math.max(1, Math.round((linhas * 7.8) / 60));
+  const max = Math.max(min + 1, Math.round((linhas * 9.2) / 60));
+  return `No modo LLM gratuito, ${plural(linhas, "lead novo pode", "leads novos podem")} levar cerca de ${min} a ${max} min (pausas do limite por minuto). Leads já no cache são imediatos.`;
+}
+
 // ---------- etapas ----------
 
 function desenharEtapas() {
@@ -522,6 +551,12 @@ function desenharEtapas() {
   botao.className = estado.ranking ? "btn btn-sec" : "btn btn-pri";
   botao.firstChild.textContent = estado.ocupado ? "Classificando… " : estado.ranking ? "Classificar de novo " : "Classificar ";
   $("#prog-rotulo").textContent = llm ? `prompt ${info.versao_prompt} · temp 0` : "regras em código";
+  const notaTempo = $("#nota-tempo");
+  if (notaTempo) {
+    const mostrarTempo = llm && Boolean(estado.arquivo) && estado.linhas > 0 && !estado.ocupado;
+    notaTempo.hidden = !mostrarTempo;
+    if (mostrarTempo) notaTempo.textContent = estimativaTempo(estado.linhas);
+  }
 }
 
 // ---------- etapa 4: ranking ----------
@@ -577,6 +612,31 @@ function desenharRanking() {
       : cartao("Pedidos à API", "0", "modo regras, sem custo"),
     llm ? cartao("Divergências", numero(divergencias), "LLM ≠ regras") : cartao("Divergências", "—", "só no modo LLM"),
   );
+
+  const avisoEscopo = $("#aviso-escopo");
+  if (avisoEscopo) {
+    const abertura = llm
+      ? "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. A análise é feita por IA, que pode cometer erros, e não substitui a sua avaliação comercial."
+      : "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. A classificação segue regras fixas sobre dados objetivos do CSV e não substitui a sua avaliação comercial.";
+    avisoEscopo.replaceChildren(
+      el("b", { text: "AVISO" }),
+      " ",
+      `${abertura} ` +
+        "O veredito usa só nota no Google Maps, existência de site próprio ou rede social e quantidade de canais (WhatsApp, e-mail, Instagram, Facebook e LinkedIn). " +
+        "O Vitra não abre sites nem redes sociais, não lê comentários do Maps, não verifica se a empresa é franquia, não avalia o atendimento e não entra em contato com nenhum lead.",
+    );
+  }
+  const avisoExemplo = $("#aviso-exemplo");
+  if (avisoExemplo) {
+    const ehExemplo = estado.nomeArquivo === "leads_ficticios.csv";
+    avisoExemplo.hidden = !ehExemplo;
+    if (ehExemplo) {
+      avisoExemplo.replaceChildren(
+        el("b", { text: "DADOS DE TESTE" }),
+        " Estas 30 empresas não são reais. Elas foram criadas apenas para testar as ferramentas do Vitra (nomes, endereços, domínios .example e telefones são inventados).",
+      );
+    }
+  }
 
   const conta = (prioridade) => leads.filter((lead) => lead.bom_lead && lead.prioridade === prioridade).length;
   const opcoes = [
@@ -766,6 +826,190 @@ $("#baixar").addEventListener("click", () => {
   anunciar("CSV ranqueado baixado.");
 });
 
+// ---------- redimensionar colunas (Nova análise) ----------
+
+const novaApp = $("#nova-app");
+const COLUNAS_NOVA = {
+  side: { varCss: "--side-w", chave: "vitra-nova-side", min: 210, max: 520, seletor: "#painel-etapas", rotulo: "painel de etapas" },
+  det: { varCss: "--det-w", chave: "vitra-nova-det", min: 240, max: 680, seletor: "#det", rotulo: "painel de detalhe" },
+};
+const MIN_MAIN = 340;
+const largurasDesejadas = { side: null, det: null };
+
+function lerLarguraSalva(lado) {
+  const cfg = COLUNAS_NOVA[lado];
+  const valor = Number(lembrado(cfg.chave));
+  return Number.isFinite(valor) && valor >= cfg.min && valor <= cfg.max ? Math.round(valor) : null;
+}
+
+function atualizarAriaDivisores() {
+  if (!novaApp) return;
+  const larguraApp = novaApp.getBoundingClientRect().width;
+  for (const [lado, cfg] of Object.entries(COLUNAS_NOVA)) {
+    const divisor = novaApp.querySelector(`[data-divisor="${lado}"]`);
+    const painel = $(cfg.seletor);
+    if (!divisor || !painel) continue;
+    const atual = Math.round(painel.getBoundingClientRect().width);
+    if (atual > 0) divisor.setAttribute("aria-valuenow", String(atual));
+    if (larguraApp > 900) {
+      const outro = $(COLUNAS_NOVA[lado === "side" ? "det" : "side"].seletor).getBoundingClientRect().width;
+      const maxReal = Math.max(cfg.min, Math.min(cfg.max, Math.floor(larguraApp - outro - MIN_MAIN - 2)));
+      divisor.setAttribute("aria-valuemax", String(maxReal));
+    }
+  }
+}
+
+function limitesDaColuna(lado) {
+  const cfg = COLUNAS_NOVA[lado];
+  const larguraApp = novaApp.getBoundingClientRect().width;
+  const outroLado = lado === "side" ? "det" : "side";
+  const larguraOutro = $(COLUNAS_NOVA[outroLado].seletor).getBoundingClientRect().width;
+  const maxDisponivel = Math.floor(larguraApp - larguraOutro - MIN_MAIN - 2);
+  return { min: cfg.min, max: Math.max(cfg.min, Math.min(cfg.max, maxDisponivel)) };
+}
+
+function aplicarLarguraColuna(lado, largura, salvar = true) {
+  const cfg = COLUNAS_NOVA[lado];
+  const arredondada = Math.round(largura);
+  novaApp.style.setProperty(cfg.varCss, `${arredondada}px`);
+  if (salvar) {
+    largurasDesejadas[lado] = arredondada;
+    guardar(cfg.chave, String(arredondada));
+  }
+  atualizarAriaDivisores();
+}
+
+function restaurarColuna(lado, falar = true) {
+  const cfg = COLUNAS_NOVA[lado];
+  largurasDesejadas[lado] = null;
+  novaApp.style.removeProperty(cfg.varCss);
+  esquecer(cfg.chave);
+  requestAnimationFrame(atualizarAriaDivisores);
+  if (falar) anunciar(`Largura padrão do ${cfg.rotulo} restaurada.`);
+}
+
+function ajustarColunasAoEspaco() {
+  if (!novaApp || document.body.classList.contains("redimensionando")) return;
+  const larguraApp = novaApp.getBoundingClientRect().width;
+  if (larguraApp <= 900) return;
+
+  // Reaplica os valores desejados antes de conferir se ainda cabem junto do centro mínimo.
+  for (const [lado, cfg] of Object.entries(COLUNAS_NOVA)) {
+    if (largurasDesejadas[lado] != null) novaApp.style.setProperty(cfg.varCss, `${largurasDesejadas[lado]}px`);
+    else novaApp.style.removeProperty(cfg.varCss);
+  }
+
+  let sideW = $("#painel-etapas").getBoundingClientRect().width;
+  let detW = $("#det").getBoundingClientRect().width;
+  const excesso = Math.ceil(sideW + detW + MIN_MAIN + 2 - larguraApp);
+  if (excesso > 0) {
+    const folgaSide = Math.max(0, sideW - COLUNAS_NOVA.side.min);
+    const folgaDet = Math.max(0, detW - COLUNAS_NOVA.det.min);
+    const folgaTotal = folgaSide + folgaDet;
+    if (folgaTotal > 0) {
+      const tirarSide = Math.min(folgaSide, Math.round((excesso * folgaSide) / folgaTotal));
+      const tirarDet = Math.min(folgaDet, excesso - tirarSide);
+      if (tirarSide > 0) novaApp.style.setProperty("--side-w", `${Math.round(sideW - tirarSide)}px`);
+      if (tirarDet > 0) novaApp.style.setProperty("--det-w", `${Math.round(detW - tirarDet)}px`);
+    }
+  }
+  atualizarAriaDivisores();
+}
+
+function iniciarDivisoresNova() {
+  if (!novaApp) {
+    // Se o navegador serviu um index.html antigo do cache junto do app.js novo, força 1 recarregamento limpo.
+    try {
+      if (!sessionStorage.getItem("vitra-recarregou")) {
+        sessionStorage.setItem("vitra-recarregou", "1");
+        location.replace(`/?v=${Date.now()}${location.hash}`);
+      }
+    } catch {
+      // navegador sem sessionStorage
+    }
+    return;
+  }
+  try {
+    sessionStorage.removeItem("vitra-recarregou");
+  } catch {
+    // navegador sem sessionStorage
+  }
+  for (const lado of Object.keys(COLUNAS_NOVA)) {
+    const salva = lerLarguraSalva(lado);
+    if (salva != null) {
+      largurasDesejadas[lado] = salva;
+      novaApp.style.setProperty(COLUNAS_NOVA[lado].varCss, `${salva}px`);
+    }
+  }
+
+  novaApp.querySelectorAll(".divisor").forEach((divisor) => {
+    const lado = divisor.dataset.divisor;
+    const cfg = COLUNAS_NOVA[lado];
+    if (!cfg) return;
+    let arrasto = null;
+
+    divisor.addEventListener("pointerdown", (evento) => {
+      if (evento.pointerType === "mouse" && evento.button !== 0) return;
+      if (novaApp.getBoundingClientRect().width <= 900) return;
+      evento.preventDefault();
+      const larguraInicial = $(cfg.seletor).getBoundingClientRect().width;
+      const limites = limitesDaColuna(lado);
+      arrasto = { id: evento.pointerId, xInicial: evento.clientX, larguraInicial, limites, atual: larguraInicial };
+      divisor.setPointerCapture(evento.pointerId);
+      divisor.classList.add("ativo");
+      document.body.classList.add("redimensionando");
+    });
+
+    divisor.addEventListener("pointermove", (evento) => {
+      if (!arrasto || evento.pointerId !== arrasto.id) return;
+      const delta = evento.clientX - arrasto.xInicial;
+      const alvo = lado === "side" ? arrasto.larguraInicial + delta : arrasto.larguraInicial - delta;
+      const limitada = Math.min(arrasto.limites.max, Math.max(arrasto.limites.min, alvo));
+      arrasto.atual = limitada;
+      aplicarLarguraColuna(lado, limitada, false);
+    });
+
+    const encerrar = (evento) => {
+      if (!arrasto || evento.pointerId !== arrasto.id) return;
+      const final = arrasto.atual;
+      arrasto = null;
+      if (divisor.hasPointerCapture(evento.pointerId)) divisor.releasePointerCapture(evento.pointerId);
+      divisor.classList.remove("ativo");
+      document.body.classList.remove("redimensionando");
+      aplicarLarguraColuna(lado, final, true);
+    };
+    divisor.addEventListener("pointerup", encerrar);
+    divisor.addEventListener("pointercancel", encerrar);
+
+    divisor.addEventListener("dblclick", () => restaurarColuna(lado));
+
+    divisor.addEventListener("keydown", (evento) => {
+      if (evento.key === "Home" || evento.key === "Enter") {
+        evento.preventDefault();
+        evento.stopPropagation();
+        return restaurarColuna(lado);
+      }
+      if (evento.key !== "ArrowLeft" && evento.key !== "ArrowRight") return;
+      if (novaApp.getBoundingClientRect().width <= 900) return;
+      evento.preventDefault();
+      evento.stopPropagation();
+      const passo = evento.shiftKey ? 48 : 16;
+      const sinal = (lado === "side") === (evento.key === "ArrowRight") ? 1 : -1;
+      const limites = limitesDaColuna(lado);
+      const atual = $(cfg.seletor).getBoundingClientRect().width;
+      const nova = Math.min(limites.max, Math.max(limites.min, atual + sinal * passo));
+      aplicarLarguraColuna(lado, nova, true);
+      anunciar(`Largura do ${cfg.rotulo} ajustada para ${Math.round(nova)} pixels.`);
+    });
+  });
+
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => ajustarColunasAoEspaco()).observe(novaApp);
+  }
+}
+
+iniciarDivisoresNova();
+
 // ---------- início ----------
 
 function desenharTudo() {
@@ -776,15 +1020,15 @@ function desenharTudo() {
 
 abrirMenu(!telaEstreita.matches && lembrado("vitra-menu") !== "fechado", false);
 
-fetch("/api/info")
-  .then((resposta) => resposta.json())
-  .then((info) => {
-    estado.info = info;
-    desenharSistema();
-    desenharTudo();
-    mostrarTela(telaDoEndereco());
-  })
-  .catch(() => {
+(async () => {
+  try {
+    estado.info = await buscarJson("/api/info");
+  } catch {
     mostrarTela("nova");
     mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.");
-  });
+    return;
+  }
+  desenharSistema();
+  desenharTudo();
+  mostrarTela(telaDoEndereco());
+})();

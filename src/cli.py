@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from src import baseline, llm
+from src import baseline, config, llm
 from src.load import carregar_leads
 
 COLUNAS_DE_SAIDA = [
@@ -66,6 +66,7 @@ def ranquear_em_etapas(leads: pd.DataFrame, classificador: str = "llm", cliente=
 
 def main(argumentos=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m src.cli", description="Ranqueia os leads de um CSV do Prospecta.")
+    parser.add_argument("-V", "--version", action="version", version=f"Vitra {config.VERSAO}")
     parser.add_argument("csv", type=Path, help="caminho do CSV exportado pelo Prospecta")
     parser.add_argument(
         "--classificador", choices=["llm", "regras"], default="llm",

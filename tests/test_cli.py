@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src import baseline, llm
+from src import baseline, config, llm
 from src.cli import COLUNAS_DE_SAIDA, main, ranquear, ranquear_em_etapas
 from src.llm import Veredito
 from src.load import carregar_leads
@@ -127,3 +127,11 @@ def test_ranquear_em_etapas_com_llm_avisa_cache_e_guarda_regras(monkeypatch):
     assert len(tabela) == 2
     assert set(tabela["do_cache"]) == {True, False}
     assert "bom_lead_regras" in tabela.columns
+
+
+def test_main_version_mostra_a_versao_do_vitra(capsys):
+    with pytest.raises(SystemExit) as erro:
+        main(["--version"])
+
+    assert erro.value.code == 0
+    assert f"Vitra {config.VERSAO}" in capsys.readouterr().out

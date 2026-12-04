@@ -6,6 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()  # lê o arquivo .env da pasta do projeto
 
+VERSAO = "0.9.0"
 PROVEDOR = "groq"
 MODELO = os.getenv("LLM_MODELO", "openai/gpt-oss-120b")
 VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v3")  # v3 é a versão final: as regras do v2 e um motivo mais natural
