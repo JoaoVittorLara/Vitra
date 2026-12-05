@@ -9,20 +9,23 @@ from typing import Annotated, Literal
 
 import pandas as pd
 from groq import Groq
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from src import config
-from src.load import carregar_gabarito, carregar_leads
+from src.load import carregar_gabarito, carregar_leads, faixa_avaliacoes, perfil_presenca
 
 log = logging.getLogger(__name__)
 RAIZ = Path(__file__).parent.parent
 
 # Só estes campos vão à LLM. Nome da empresa, lead_id e qualquer contato ficam de fora.
 CAMPOS_PARA_LLM = [
-    "categoria", "bairro", "cidade", "uf", "nota", "avaliacoes", "tipo_telefone",
+    "categoria", "bairro", "cidade", "uf", "nota", "avaliacoes", "faixa_avaliacoes", "tipo_telefone",
     "tem_site", "site_so_rede_social", "tem_whatsapp", "tem_email",
-    "tem_instagram", "tem_facebook", "tem_linkedin",
+    "tem_instagram", "tem_facebook", "tem_linkedin", "qtd_canais", "perfil_presenca",
 ]  # fmt: skip
+
+TipoOferta = Literal["site_novo", "melhoria_site", "descartar"]
+TextoCurto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Veredito(BaseModel):
@@ -32,25 +35,41 @@ class Veredito(BaseModel):
 
     bom_lead: bool
     prioridade: Literal[1, 2, 3]
-    motivo: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+    tipo_oferta: TipoOferta
+    motivo: TextoCurto
+    lacunas: list[TextoCurto] = Field(min_length=1, max_length=4)
+    gancho_abordagem: Annotated[str, StringConstraints(strip_whitespace=True)]
 
 
-# Esquema enviado à API. Fica simples de propósito: as regras finas (motivo não vazio) valem na validação local.
+# Esquema enviado à API. Fica simples de propósito: as regras finas (texto não vazio) valem na validação local.
 ESQUEMA = {
     "type": "object",
     "properties": {
         "bom_lead": {"type": "boolean"},
         "prioridade": {"type": "integer", "enum": [1, 2, 3]},
+        "tipo_oferta": {"type": "string", "enum": ["site_novo", "melhoria_site", "descartar"]},
         "motivo": {"type": "string"},
+        "lacunas": {"type": "array", "items": {"type": "string"}},
+        "gancho_abordagem": {"type": "string"},
     },
-    "required": ["bom_lead", "prioridade", "motivo"],
+    "required": ["bom_lead", "prioridade", "tipo_oferta", "motivo", "lacunas", "gancho_abordagem"],
     "additionalProperties": False,
 }
 
 
 def dados_para_llm(lead) -> dict:
-    """Separa do lead só os campos que a LLM pode receber."""
-    dados = {campo: lead[campo] for campo in CAMPOS_PARA_LLM}
+    """Separa do lead só os campos que a LLM pode receber (sem contato nem nome da empresa)."""
+    site_proprio = bool(lead["tem_site"]) and not bool(lead["site_so_rede_social"])
+    instagram = bool(lead["tem_instagram"]) or bool(lead["site_so_rede_social"])
+    rede_social = instagram or bool(lead["tem_facebook"]) or bool(lead["tem_linkedin"])
+    derivados = {
+        "qtd_canais": sum(
+            map(bool, [site_proprio, lead["tem_whatsapp"], lead["tem_email"], instagram, lead["tem_facebook"], lead["tem_linkedin"]])
+        ),
+        "faixa_avaliacoes": faixa_avaliacoes(int(lead["avaliacoes"])),
+        "perfil_presenca": perfil_presenca(site_proprio, rede_social, bool(lead["tem_whatsapp"])),
+    }
+    dados = {campo: lead[campo] if campo in lead else derivados[campo] for campo in CAMPOS_PARA_LLM}
     if pd.isna(dados["nota"]):
         dados["nota"] = None  # lead sem nota no Google
     return dados

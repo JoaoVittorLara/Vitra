@@ -390,8 +390,8 @@ function desenharModo() {
     ? `A LLM (${info.modelo}) aplica o critério do prompt ${info.versao_prompt} e escreve o motivo de cada lead. É uma ferramenta auxiliar: IAs podem cometer erros.`
     : "As regras do especialista, em código. Sem chave, sem internet e sem limite. Ferramenta auxiliar para priorizar contatos.";
   $("#nota-chave").textContent = info.chave_no_env
-    ? "Há uma chave no arquivo .env. Este campo é opcional. O servidor não salva a chave."
-    : "Cole a sua chave. Ela vale só para este pedido. O servidor não salva a chave.";
+    ? "Há uma chave no arquivo .env da sua máquina. Este campo é opcional. O servidor não salva a chave."
+    : "Cole a sua chave gratuita do Groq. Ela vale só para este pedido. O servidor não salva a chave.";
   $("#aviso-limites").replaceChildren(
     el("b", { text: "CUIDADO" }),
     " ",
@@ -557,6 +557,19 @@ function desenharEtapas() {
     notaTempo.hidden = !mostrarTempo;
     if (mostrarTempo) notaTempo.textContent = estimativaTempo(estado.linhas);
   }
+  const avisoSemChave = $("#aviso-sem-chave");
+  if (avisoSemChave) {
+    const semChave = llm && !temChave && !info.chave_no_env;
+    avisoSemChave.hidden = !semChave;
+    if (semChave) {
+      avisoSemChave.replaceChildren(
+        el("b", { text: "CHAVE PRÓPRIA" }),
+        " Para classificar com IA, informe a sua chave gratuita do Groq em ",
+        el("a", { class: "lnk", href: "#/config", text: "Configuração" }),
+        " (ou troque para o modo Regras, que roda offline e sem chave).",
+      );
+    }
+  }
 }
 
 // ---------- etapa 4: ranking ----------
@@ -574,6 +587,40 @@ function seloPrioridade(lead) {
 
 function seloVeredito(bom) {
   return el("span", { class: `badge ${bom ? "b-sim" : "b-nao"}`, text: bom ? "bom lead" : "descartar" });
+}
+
+function seloOferta(tipo) {
+  if (tipo === "site_novo") return el("span", { class: "badge b-oferta-novo", text: "site novo" });
+  if (tipo === "melhoria_site") return el("span", { class: "badge b-oferta-melhoria", text: "melhoria de site" });
+  return null;
+}
+
+function canalSugerido(lead) {
+  if (lead.tem_whatsapp) return "WhatsApp";
+  if (lead.tem_instagram || lead.site_so_rede_social) return "Instagram";
+  if (lead.tem_email) return "E-mail";
+  if (lead.tem_facebook) return "Facebook";
+  if (lead.tem_linkedin) return "LinkedIn";
+  if (lead.tipo_telefone) return lead.tipo_telefone === "fixo" ? "Telefone fixo" : "Telefone";
+  return null;
+}
+
+async function copiarAbordagem(texto, botao) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    const tmp = el("textarea", { class: "so-leitor" });
+    tmp.value = texto;
+    document.body.append(tmp);
+    tmp.select();
+    document.execCommand("copy");
+    tmp.remove();
+  }
+  botao.textContent = "Copiado ✓";
+  anunciar("Abordagem copiada.");
+  setTimeout(() => {
+    if (botao.isConnected) botao.textContent = "Copiar abordagem";
+  }, 1800);
 }
 
 function textoDoSite(lead) {
@@ -691,7 +738,7 @@ function desenharDetalhe() {
     el(
       "div",
       { class: "det-h" },
-      el("div", { class: "row" }, seloPrioridade(lead), seloVeredito(lead.bom_lead)),
+      el("div", { class: "row" }, seloPrioridade(lead), seloVeredito(lead.bom_lead), lead.bom_lead ? seloOferta(lead.tipo_oferta) : null),
       el("h2", { text: lead.empresa }),
       el("div", { class: "loc", text: `${lead.categoria} · ${lead.bairro} · ${lead.cidade}/${lead.uf}` }),
     ),
@@ -712,17 +759,57 @@ function desenharDetalhe() {
           el("span", { class: lead.do_cache ? "cache" : "", text: lead.do_cache ? "do cache" : "pedido novo" }),
         ),
       ),
+    );
+    if (Array.isArray(lead.lacunas) && lead.lacunas.length) {
+      partes.push(
+        secao(
+          "Pontos de atenção",
+          el("ul", { class: "lacunas" }, ...lead.lacunas.map((ponto) => el("li", { text: ponto }))),
+        ),
+      );
+    }
+    if (lead.gancho_abordagem) {
+      const canal = canalSugerido(lead);
+      const botaoCopiar = el("button", { type: "button", class: "btn btn-sec btn-copiar", text: "Copiar abordagem" });
+      botaoCopiar.addEventListener("click", () => copiarAbordagem(lead.gancho_abordagem, botaoCopiar));
+      partes.push(
+        secao(
+          "Abordagem sugerida",
+          el(
+            "div",
+            { class: "gancho-box" },
+            el(
+              "div",
+              { class: "gancho-topo" },
+              el("span", { class: "gancho-canal", text: canal ? `Canal sugerido: ${canal}` : "Abertura sugerida" }),
+              botaoCopiar,
+            ),
+            el("p", { class: "gancho", text: lead.gancho_abordagem }),
+          ),
+        ),
+      );
+    }
+    const prioDiverge = !diverge(lead) && lead.prioridade_regras != null && lead.prioridade !== lead.prioridade_regras;
+    partes.push(
       secao(
         "LLM e regras",
         el(
           "div",
           { class: "cmp" },
-          el("div", {}, el("div", { class: "who", text: "LLM" }), seloVeredito(lead.bom_lead)),
-          el("div", {}, el("div", { class: "who", text: "Regras" }), seloVeredito(lead.bom_lead_regras), el("div", { class: "rule", text: lead.motivo_regras })),
+          el("div", {}, el("div", { class: "who", text: "LLM" }), el("div", { class: "cmp-row" }, seloPrioridade(lead), seloVeredito(lead.bom_lead))),
+          el(
+            "div",
+            {},
+            el("div", { class: "who", text: "Regras" }),
+            el("div", { class: "cmp-row" }, lead.prioridade_regras != null ? seloPrioridade({ prioridade: lead.prioridade_regras }) : null, seloVeredito(lead.bom_lead_regras)),
+            el("div", { class: "rule", text: lead.motivo_regras }),
+          ),
         ),
         diverge(lead)
           ? el("div", { class: "aviso cuidado" }, el("b", { text: "DIVERGE" }), " Revise este lead. A LLM e as regras deram vereditos diferentes.")
-          : null,
+          : prioDiverge
+            ? el("div", { class: "aviso info" }, el("b", { text: "PRIORIDADE" }), ` Os dois concordam no veredito, mas a LLM sugeriu P${lead.prioridade} e as regras P${lead.prioridade_regras}.`)
+            : null,
       ),
       secao(
         "Dados enviados à LLM",
@@ -805,9 +892,11 @@ document.addEventListener("keydown", (evento) => {
 
 $("#baixar").addEventListener("click", () => {
   // Mesmo formato da linha de comando: ";" como separador, vírgula decimal e BOM, para abrir no Excel em português.
+  const temBriefing = estado.ranking.some((lead) => lead.tipo_oferta || lead.gancho_abordagem);
   const colunas = ["posicao", "empresa", "categoria", "bairro", "cidade", "nota", "avaliacoes", "bom_lead", "prioridade", "motivo"];
+  if (temBriefing) colunas.push("tipo_oferta", "lacunas", "gancho_abordagem");
   const celula = (valor) => {
-    const texto = valor == null ? "" : String(valor);
+    const texto = valor == null ? "" : Array.isArray(valor) ? valor.join(" | ") : String(valor);
     return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
   };
   const linhas = estado.ranking.map((lead) =>

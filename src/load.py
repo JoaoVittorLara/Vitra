@@ -30,6 +30,30 @@ PRESENCA = {
 REDES_SOCIAIS = ("instagram.com", "facebook.com", "linktr.ee", "wa.me", "whatsapp.com")
 
 
+def faixa_avaliacoes(qtd: int) -> str:
+    """Classifica o volume de avaliações no Google Maps em faixas para dar contexto de tração à LLM."""
+    if qtd <= 0:
+        return "sem_avaliacoes"
+    if qtd < 20:
+        return "poucas"
+    if qtd < 100:
+        return "media"
+    if qtd < 500:
+        return "alta"
+    return "muito_alta"
+
+
+def perfil_presenca(site_proprio: bool, rede_social: bool, tem_whatsapp: bool) -> str:
+    """Resume a presença digital do lead sem incluir nenhum dado de contato."""
+    if site_proprio:
+        return "site_proprio"
+    if rede_social:
+        return "redes_sem_site"
+    if tem_whatsapp:
+        return "so_whatsapp"
+    return "sem_presenca"
+
+
 def carregar_leads(caminho) -> pd.DataFrame:
     """Lê o CSV do Prospecta e devolve um lead por linha, sem colunas de contato.
 
@@ -59,7 +83,23 @@ def carregar_leads(caminho) -> pd.DataFrame:
     for origem, destino in PRESENCA.items():
         leads[destino] = bruto[origem] != ""
     site = bruto["Site"].str.lower()
-    leads["site_so_rede_social"] = site.apply(lambda url: any(rede in url for rede in REDES_SOCIAIS))
+    leads["site_so_rede_social"] = site.apply(lambda url: any(rede in url for rede in REDES_SOCIAIS)).astype(bool)
+
+    site_proprio = leads["tem_site"] & ~leads["site_so_rede_social"]
+    instagram = leads["tem_instagram"] | leads["site_so_rede_social"]
+    rede_social = instagram | leads["tem_facebook"] | leads["tem_linkedin"]
+    leads["qtd_canais"] = (
+        site_proprio.astype(int)
+        + leads["tem_whatsapp"].astype(int)
+        + leads["tem_email"].astype(int)
+        + instagram.astype(int)
+        + leads["tem_facebook"].astype(int)
+        + leads["tem_linkedin"].astype(int)
+    )
+    leads["faixa_avaliacoes"] = leads["avaliacoes"].map(faixa_avaliacoes)
+    leads["perfil_presenca"] = [
+        perfil_presenca(sp, rs, wa) for sp, rs, wa in zip(site_proprio, rede_social, leads["tem_whatsapp"], strict=True)
+    ]
 
     # O CSV não tem identificador. O endereço entra só no hash e não fica no resultado.
     # O "L" na frente impede o Excel de ler o código como número (ex.: "1e45...") e estragá-lo.

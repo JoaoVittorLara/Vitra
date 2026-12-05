@@ -6,6 +6,9 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
+- Diagnóstico comercial estruturado na análise com IA: tipo de oferta (site novo ou melhoria), pontos de atenção, canal sugerido, gancho de abordagem com botão **Copiar abordagem** e alerta quando a IA e as regras divergem na prioridade.
+- Aviso inicial de requisitos (chave de API própria para IA e entrada estrita em CSV do Prospecta) e orientação de chave própria na interface.
+- Modo híbrido (regras descartam rápido e IA aprofunda só os bons leads) e suporte opcional a outros provedores (ChatGPT, DeepSeek e Claude) planejados para a `1.1.0`.
 - Publicação da versão estável `1.0.0`.
 - Demo online com dados de exemplo.
 - Suporte a Docker.

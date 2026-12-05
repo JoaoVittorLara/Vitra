@@ -115,7 +115,18 @@ def test_ranquear_em_etapas_com_llm_avisa_cache_e_guarda_regras(monkeypatch):
     cache_por_lead = iter([True, False])
 
     monkeypatch.setattr(llm, "veio_do_cache", lambda lead: next(cache_por_lead))
-    monkeypatch.setattr(llm, "classificar", lambda lead, cliente=None: Veredito(bom_lead=False, prioridade=3, motivo="Simulado."))
+    monkeypatch.setattr(
+        llm,
+        "classificar",
+        lambda lead, cliente=None: Veredito(
+            bom_lead=False,
+            prioridade=3,
+            tipo_oferta="descartar",
+            motivo="Simulado.",
+            lacunas=["Nota abaixo de 4,0"],
+            gancho_abordagem="",
+        ),
+    )
 
     etapas = list(ranquear_em_etapas(leads, "llm"))
 
@@ -126,7 +137,7 @@ def test_ranquear_em_etapas_com_llm_avisa_cache_e_guarda_regras(monkeypatch):
     tabela = etapas[2]["ranking"]
     assert len(tabela) == 2
     assert set(tabela["do_cache"]) == {True, False}
-    assert "bom_lead_regras" in tabela.columns
+    assert {"bom_lead_regras", "tipo_oferta", "lacunas", "gancho_abordagem"}.issubset(tabela.columns)
 
 
 def test_main_version_mostra_a_versao_do_vitra(capsys):

@@ -5,7 +5,7 @@
   <a href="https://github.com/JoaoVittorLara/Vitra/commits/main"><img alt="Último commit" src="https://img.shields.io/github/last-commit/JoaoVittorLara/Vitra?style=flat-square&color=334155"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/license-MIT-73031C?style=flat-square"></a>
   <img alt="O modo regras roda 100% offline" src="https://img.shields.io/badge/modo%20regras-offline-059669?style=flat-square">
-  <img alt="Chave de API opcional" src="https://img.shields.io/badge/chave%20de%20API-opcional-334155?style=flat-square">
+  <img alt="Modo IA exige chave própria" src="https://img.shields.io/badge/modo%20IA-chave%20pr%C3%B3pria-334155?style=flat-square">
 </p>
 
 <p align="center">
@@ -20,11 +20,17 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 04/12/2026, com Python 3.14.7 no Windows 11. 104 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 05/12/2026, com Python 3.14.7 no Windows 11. 107 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
 **Resultado em uma linha:** com o critério de um especialista em prospecção, a LLM acertou 20 de 20 leads de teste. Regras simples em código, sem esse critério, acertaram 11 de 20. As regras do especialista em código também acertaram 20 de 20.
+
+> [!IMPORTANT]
+> **Antes de usar o Vitra:**
+> - **Chave de API própria (modo IA):** o Vitra exige que cada usuário informe a própria chave de API para fazer a avaliação com IA. Nenhuma chave vem incluída no projeto. Para testar sem chave e sem internet, use o modo **Regras** (100% offline e sem limite).
+> - **Somente arquivos CSV do Prospecta:** o programa aceita **estritamente arquivos CSV** exportados pelo [Prospecta](https://github.com/herbertcarnaubadesouza/google-maps-claude-kit-sales) (21 colunas, separador `;`, UTF-8). Outros formatos (como `.xlsx` ou planilhas com outras colunas) são recusados.
+> - **Uso local:** o Vitra roda apenas na sua máquina (`127.0.0.1`), sem login e sem banco de dados.
 
 | Objetivo | Comece aqui |
 | --- | --- |
@@ -106,10 +112,12 @@ Aplicadas nesta ordem. A primeira que serve decide.
 | --- | --- | --- |
 | `v1` | Escrito antes de ouvir o especialista: "sem site próprio e bem avaliado = bom lead". | 6 de 10 |
 | `v2` | As 5 regras do especialista. | 10 de 10 |
-| `v3` (final) | As mesmas 5 regras. Muda só a escrita do motivo. | 10 de 10 |
+| `v3` (avaliação final) | As mesmas 5 regras. Muda só a escrita do motivo. | 10 de 10 |
+| `v4` (atual na interface) | Mantém as 5 regras e amplia o diagnóstico com tipo de oferta, pontos de atenção e gancho de abordagem. | Avaliação histórica mantida na `v3` |
 
 - **Do v1 para o v2:** o v1 tratava "já tem site e boa presença digital" como baixa chance. O especialista julga de outro jeito: o que decide é a chance de o negócio responder e querer visibilidade.
 - **Do v2 para o v3:** o v2 escrevia motivos como "Regra 2 aplicada: ... portanto bom_lead true". O v3 pede uma frase natural, para um vendedor ler antes de ligar.
+- **Do v3 para o v4:** mantém as 5 regras sem alterar o experimento do gabarito, mas usa sinais derivados sem contato (quantidade de canais, faixa de avaliações e perfil de presença) para gerar um diagnóstico mais útil antes do contato: tipo de oferta (`site novo` ou `melhoria de site`), pontos de atenção e um gancho de abordagem pronto para copiar.
 
 O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou duas vezes, com o v2 e com o v3, e deu o mesmo resultado. O v3 não corrige erro do teste, porque o v2 não teve erro.
 
@@ -137,6 +145,7 @@ O prompt foi ajustado só com o conjunto de ajuste. O conjunto de teste rodou du
 | tipo de telefone (fixo ou celular) | endereços do site e das redes sociais |
 | se tem site, WhatsApp, e-mail, Instagram, Facebook e LinkedIn (sim ou não) | endereço, CEP e link do Google Maps |
 | se o "site" é só um perfil de rede social | status e anotações do Prospecta |
+| sinais derivados sem contato (quantidade de canais, faixa de avaliações e perfil de presença) | qualquer dado que identifique a empresa |
 
 O Vitra remove as colunas de contato antes de qualquer outra etapa. Testes automatizados conferem que nenhum e-mail, telefone ou link sai dessa limpeza.
 
@@ -246,7 +255,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 104 testes não chamam a API: eles usam um cliente simulado.
+Os 107 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -298,9 +307,10 @@ Vitra/
 │   ├── leads_ficticios.csv             30 leads inventados, no formato do Prospecta
 │   └── leads_ficticios_ranqueado.csv   exemplo de saída
 ├── prompts/
-│   ├── classificar_v1.txt              as três versões do prompt
+│   ├── classificar_v1.txt              histórico dos prompts (v1 a v3 da avaliação)
 │   ├── classificar_v2.txt
-│   └── classificar_v3.txt
+│   ├── classificar_v3.txt
+│   └── classificar_v4.txt              prompt atual: diagnóstico estruturado para prospecção
 ├── src/
 │   ├── load.py                         lê e limpa o CSV
 │   ├── baseline.py                     regras simples e regras do especialista
@@ -309,7 +319,7 @@ Vitra/
 │   ├── config.py                       único arquivo que lê o modelo e a chave
 │   ├── cli.py                          linha de comando
 │   └── historico.py                    grava e soma as análises da tela
-├── tests/                              104 testes
+├── tests/                              107 testes
 ├── results/                            métricas e vereditos de cada execução
 ├── CHANGELOG.md                        histórico de versões (SemVer)
 ├── .env.example                        modelo do arquivo de chaves

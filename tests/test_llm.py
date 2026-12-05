@@ -22,7 +22,12 @@ class ClienteFalso:
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.texto))])
 
 
-RESPOSTA_VALIDA = '{"bom_lead": true, "prioridade": 1, "motivo": "Sem site e bem avaliado."}'
+RESPOSTA_VALIDA = (
+    '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "site_novo", '
+    '"motivo": "Padaria com nota 4,7 e 300 avaliações, sem site próprio. Um site institucional pode captar buscas locais no Google.", '
+    '"lacunas": ["Sem site próprio apesar de 300 avaliações", "Sem e-mail comercial visível"], '
+    '"gancho_abordagem": "Olá! Vi que a padaria tem ótima avaliação no Google, mas ainda não conta com um site próprio."}'
+)
 
 
 @pytest.fixture
@@ -40,7 +45,10 @@ def test_classificar_devolve_veredito_validado(lead, tmp_path):
 
     assert veredito.bom_lead is True
     assert veredito.prioridade == 1
-    assert veredito.motivo == "Sem site e bem avaliado."
+    assert veredito.tipo_oferta == "site_novo"
+    assert "300 avaliações" in veredito.motivo
+    assert len(veredito.lacunas) == 2
+    assert veredito.gancho_abordagem.startswith("Olá!")
 
 
 def test_classificar_na_segunda_vez_le_o_cache_e_nao_chama_a_api(lead, tmp_path):
@@ -67,13 +75,23 @@ def test_classificar_com_outro_modelo_nao_reaproveita_o_cache(lead, tmp_path, mo
 @pytest.mark.parametrize(
     "resposta",
     [
-        '{"bom_lead": true, "prioridade": 5, "motivo": "x"}',
-        '{"bom_lead": true, "prioridade": 1}',
-        '{"bom_lead": true, "prioridade": 1, "motivo": "x", "telefone": "123"}',
-        '{"bom_lead": true, "prioridade": 1, "motivo": "   "}',
+        '{"bom_lead": true, "prioridade": 5, "tipo_oferta": "site_novo", "motivo": "x", "lacunas": ["a"], "gancho_abordagem": "oi"}',
+        '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "site_novo", "lacunas": ["a"], "gancho_abordagem": "oi"}',
+        '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "outro", "motivo": "x", "lacunas": ["a"], "gancho_abordagem": "oi"}',
+        '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "site_novo", "motivo": "x", "lacunas": [], "gancho_abordagem": "oi"}',
+        '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "site_novo", "motivo": "x", "lacunas": ["a"], "gancho_abordagem": "oi", "telefone": "123"}',
+        '{"bom_lead": true, "prioridade": 1, "tipo_oferta": "site_novo", "motivo": "   ", "lacunas": ["a"], "gancho_abordagem": "oi"}',
         "isto não é JSON",
     ],
-    ids=["prioridade fora de 1 a 3", "sem motivo", "campo a mais", "motivo só com espaços", "texto solto"],
+    ids=[
+        "prioridade fora de 1 a 3",
+        "sem motivo",
+        "tipo_oferta desconhecido",
+        "lacunas vazia",
+        "campo a mais",
+        "motivo só com espaços",
+        "texto solto",
+    ],
 )
 def test_classificar_com_resposta_fora_do_formato_levanta_erro_e_nao_grava_cache(lead, tmp_path, resposta):
     with pytest.raises(ValidationError):
@@ -110,4 +128,7 @@ def test_dados_para_llm_troca_nota_vazia_por_nulo(lead):
     dados = dados_para_llm({**lead, "nota": float("nan")})
 
     assert dados["nota"] is None
+    assert dados["qtd_canais"] == 2
+    assert dados["faixa_avaliacoes"] == "alta"
+    assert dados["perfil_presenca"] == "redes_sem_site"
     assert "empresa" not in dados and "lead_id" not in dados

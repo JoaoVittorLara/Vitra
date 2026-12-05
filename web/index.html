@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vitra — Qualificador de leads</title>
-<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-2">
-<link rel="stylesheet" href="style.css?v=0.9.0-2">
+<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-4">
+<link rel="stylesheet" href="style.css?v=0.9.0-4">
 </head>
 <body>
 <div class="shell" id="shell" data-menu="aberto">
@@ -105,6 +105,7 @@
             <div class="aviso cuidado" id="aviso-espera" hidden></div>
             <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
             <p class="nota" id="nota-tempo" hidden></p>
+            <div class="aviso info" id="aviso-sem-chave" hidden></div>
             <button type="button" class="btn btn-pri" id="classificar" disabled>Classificar <span class="kbd" aria-hidden="true">Ctrl ↵</span></button>
           </section>
         </aside>
@@ -191,6 +192,7 @@
             <label for="chave">Chave do Groq</label>
             <input type="password" id="chave" autocomplete="off" spellcheck="false" aria-describedby="nota-chave">
             <small id="nota-chave">O servidor não salva a chave.</small>
+            <small>Cada usuário usa a própria chave gratuita. <a class="lnk" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave no Groq</a></small>
           </div>
           <div class="aviso cuidado" id="aviso-limites"></div>
         </section>
@@ -208,6 +210,6 @@
 </div>
 
 <p class="so-leitor" role="status" id="status"></p>
-<script src="app.js?v=0.9.0-2"></script>
+<script src="app.js?v=0.9.0-4"></script>
 </body>
 </html>

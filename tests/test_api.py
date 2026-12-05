@@ -41,7 +41,14 @@ def llm_simulada(monkeypatch):
 
     def classificar(lead, cliente=None, *args):
         recebido["clientes"].append(cliente)
-        return Veredito(bom_lead=True, prioridade=2, motivo="Motivo simulado.")
+        return Veredito(
+            bom_lead=True,
+            prioridade=2,
+            tipo_oferta="site_novo",
+            motivo="Motivo simulado.",
+            lacunas=["Sem site próprio"],
+            gancho_abordagem="Olá, vi que a empresa tem boa avaliação no Google.",
+        )
 
     monkeypatch.setattr(llm, "classificar", classificar)
     monkeypatch.setattr(llm, "veio_do_cache", lambda lead: False)
@@ -60,6 +67,9 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="nota-tempo"' in pagina.text
     assert 'id="aviso-escopo"' in pagina.text
     assert 'id="aviso-exemplo"' in pagina.text
+    assert 'id="aviso-sem-chave"' in pagina.text
+    assert 'https://console.groq.com/keys' in pagina.text
+    assert 'rel="noopener noreferrer"' in pagina.text
     assert 'data-divisor="side"' in pagina.text
     assert 'data-divisor="det"' in pagina.text
     assert "no-store" in pagina.headers.get("cache-control", "")
@@ -123,6 +133,9 @@ def test_classificar_com_llm_avisa_o_progresso_de_cada_lead(cliente, llm_simulad
     assert all(evento["total"] == 30 for evento in progresso)
     assert len(final["ranking"]) == 30
     assert final["ranking"][0]["motivo"] == "Motivo simulado."
+    assert final["ranking"][0]["tipo_oferta"] == "site_novo"
+    assert final["ranking"][0]["lacunas"] == ["Sem site próprio"]
+    assert final["ranking"][0]["gancho_abordagem"].startswith("Olá")
     assert "motivo_regras" in final["ranking"][0]  # a tela compara a LLM com as regras
 
 

@@ -64,6 +64,19 @@ def test_carregar_leads_identifica_site_que_e_so_rede_social(leads):
     assert trigo_e_mel["tem_site"] and not trigo_e_mel["site_so_rede_social"]
 
 
+def test_carregar_leads_calcula_sinais_derivados_para_a_llm(leads):
+    aurora = lead(leads, "Padaria Aurora Dourada")
+    trigo_e_mel = lead(leads, "Panificadora Trigo e Mel")
+    baixinho = lead(leads, "Mecânica do Baixinho")
+
+    assert aurora["qtd_canais"] == 4
+    assert aurora["faixa_avaliacoes"] == "alta"
+    assert aurora["perfil_presenca"] == "redes_sem_site"
+    assert trigo_e_mel["faixa_avaliacoes"] == "muito_alta"
+    assert trigo_e_mel["perfil_presenca"] == "site_proprio"
+    assert baixinho["faixa_avaliacoes"] == "sem_avaliacoes"
+
+
 def test_carregar_leads_com_csv_de_outro_formato_levanta_erro_claro(tmp_path):
     outro = tmp_path / "outro.csv"
     outro.write_text("nome,telefone\nEmpresa X,123\n", encoding="utf-8")
