@@ -32,8 +32,8 @@ app = FastAPI(title="Vitra", version=config.VERSAO)
 
 @app.middleware("http")
 async def sem_cache_na_tela(request, call_next):
-    """Impede o navegador de guardar HTML, CSS e JS locais em cache e misturar versões."""
-    sem_cache = request.url.path == "/" or request.url.path.endswith((".html", ".css", ".js"))
+    """Impede o navegador de guardar HTML, CSS, JS e SVG locais em cache e misturar versões."""
+    sem_cache = request.url.path == "/" or request.url.path.endswith((".html", ".css", ".js", ".svg"))
     if sem_cache:
         request.scope["headers"] = [
             (k, v) for k, v in request.scope.get("headers", []) if k.lower() not in (b"if-none-match", b"if-modified-since")
@@ -177,6 +177,12 @@ def analise_do_historico(id_analise: str) -> dict:
     if analise is None:
         raise HTTPException(404, "Análise não encontrada no histórico.")
     return analise
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> FileResponse:
+    """Ícone oficial do Vitra para a aba do navegador."""
+    return FileResponse(RAIZ / "web" / "assets" / "favicon.png", media_type="image/png")
 
 
 # Por último: a tela. As rotas acima têm prioridade sobre os arquivos de web/.

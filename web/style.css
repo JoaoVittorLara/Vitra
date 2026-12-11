@@ -102,6 +102,8 @@ ol, ul { list-style: none; }
 .btn-sec:hover:not(:disabled) { background: var(--superficie-2); }
 .btn-ter { color: var(--texto-2); }
 .btn-ter:hover { color: var(--bege); }
+.btn-cancelar { width: 80%; justify-self: center; min-height: 36px; font-size: 13px; color: #F6C4BA; border-color: rgba(240,138,122,.35); background: rgba(240,138,122,.06); }
+.btn-cancelar:hover:not(:disabled) { background: rgba(240,138,122,.14); border-color: rgba(240,138,122,.55); }
 .kbd { font-family: var(--font-dado); font-size: 11px; padding: 0 5px; border-radius: 4px; border: 1px solid rgba(236,211,181,.25); opacity: .85; white-space: nowrap; flex: none; }
 
 .aviso { margin-top: 12px; font-size: 12px; line-height: 1.45; border-radius: var(--r-md); padding: 10px 12px; border: 1px solid; }
@@ -205,6 +207,13 @@ td.num { font-family: var(--font-dado); font-size: 13px; color: var(--texto-2); 
   100% { transform: none; opacity: 1; filter: none; }
 }
 @keyframes dig-out { to { transform: translateY(-.52em) scale(.7); opacity: 0; filter: blur(2px); } }
+
+/* ---------- dicas ---------- */
+.dicas { padding: 24px 28px 32px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; max-width: 1080px; }
+.dicas .card { background: var(--superficie-1); padding: 18px 20px; }
+.dicas .card p { font-size: 13.5px; line-height: 1.6; color: var(--texto-2); }
+.dicas .card strong { color: var(--bege); font-weight: 600; }
+.dicas .card code { font-family: var(--font-dado); font-size: 12px; color: var(--bege-300); background: var(--superficie-2); padding: 1px 5px; border-radius: 4px; }
 
 /* ---------- configuração ---------- */
 .config { padding: 24px 28px; display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 420px); gap: 16px; align-items: start; }
@@ -383,7 +392,7 @@ progress::-moz-progress-bar { background: var(--bege-300); }
 @container conteudo (max-width: 1400px) {
   .app { --side-w-padrao: 272px; --det-w-padrao: 320px; }
   .tela:not(#tela-nova) .top { padding-left: 20px; padding-right: 20px; }
-  .dash, .config { padding-left: 20px; padding-right: 20px; }
+  .dash, .config, .dicas { padding-left: 20px; padding-right: 20px; }
 }
 
 /* Menu aberto num notebook: larguras padrão ainda mais compactas e KPIs do Dashboard em 2 colunas. */
@@ -400,14 +409,14 @@ progress::-moz-progress-bar { background: var(--bege-300); }
   .side, .det { border: 0; border-bottom: 1px solid var(--linha); overflow: visible; }
   .main { overflow: visible; }
   .run { position: static; margin: 0; padding: 0; box-shadow: none; background: none; } /* empilhado, o bloco acompanha o fluxo da página */
-  .dash-grade, .config { grid-template-columns: minmax(0, 1fr); }
+  .dash-grade, .config, .dicas { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Celular: ajustes das outras telas (a tabela da Nova análise já se adapta pelo painel-main). */
 @container conteudo (max-width: 640px) {
   .tbl-hist th:nth-child(3), .tbl-hist td:nth-child(3), .tbl-hist th:nth-child(6), .tbl-hist td:nth-child(6) { display: none; }
   .tela:not(#tela-nova) .top { padding: 20px 16px 14px; }
-  .dash, .config { padding-left: 16px; padding-right: 16px; }
+  .dash, .config, .dicas { padding-left: 16px; padding-right: 16px; }
   .tbl-hist th:first-child, .tbl-hist td:first-child { padding-left: 16px; }
   .tela:not(#tela-nova) .vazio { padding: 32px 16px; }
   .kpi .v { font-size: 28px; }

@@ -16,6 +16,7 @@ const estado = {
   filtro: "todos",
   selId: null, // lead_id do lead aberto no painel de detalhe
   ocupado: false,
+  abortador: null,
   feitos: 0,
   doCache: 0,
   ultimoEvento: 0,
@@ -124,8 +125,8 @@ window.addEventListener("resize", () => moverIndicador(false));
 
 // ---------- telas ----------
 
-const TELAS = ["dashboard", "nova", "analisados", "config"];
-const TITULOS = { dashboard: "#h-dashboard", nova: "#titulo", analisados: "#h-analisados", config: "#h-config" };
+const TELAS = ["dashboard", "nova", "analisados", "dicas", "config"];
+const TITULOS = { dashboard: "#h-dashboard", nova: "#titulo", analisados: "#h-analisados", dicas: "#h-dicas", config: "#h-config" };
 
 function mostrarTela(nome) {
   if (!TELAS.includes(nome)) nome = "dashboard";
@@ -462,8 +463,10 @@ async function classificar() {
   const chave = $("#chave").value.trim();
   if (modoEscolhido() === "llm" && chave) corpo.append("chave", chave);
 
+  let cancelada = false;
+  estado.abortador = new AbortController();
   try {
-    const resposta = await fetch("/classificar", { method: "POST", body: corpo });
+    const resposta = await fetch("/classificar", { method: "POST", body: corpo, signal: estado.abortador.signal });
     if (!resposta.ok) {
       const detalhe = (await resposta.json().catch(() => null))?.detail;
       mostrarErro(typeof detalhe === "string" ? detalhe : `O servidor recusou o pedido (erro ${resposta.status}).`);
@@ -482,15 +485,53 @@ async function classificar() {
       }
       if (resto.trim()) tratarEvento(JSON.parse(resto));
     }
-  } catch {
-    mostrarErro("A conexão com o servidor caiu. Os leads já classificados estão no cache. Classifique de novo.");
+  } catch (erro) {
+    if (erro?.name === "AbortError") {
+      cancelada = true;
+    } else {
+      mostrarErro("A conexão com o servidor caiu. Os leads já classificados estão no cache. Classifique de novo.");
+    }
   }
+  estado.abortador = null;
   estado.ocupado = false;
-  $("#aviso-espera").hidden = true;
+  if (cancelada) {
+    $("#prog").value = 0;
+    $("#prog-conta").textContent = "";
+    $("#aviso-espera").replaceChildren(
+      el("b", { text: "CANCELADO" }),
+      " Classificação interrompida. Os leads já processados ficaram salvos no cache.",
+    );
+    $("#aviso-espera").hidden = false;
+    anunciar("Classificação cancelada.");
+  } else {
+    $("#aviso-espera").hidden = true;
+  }
   desenharTudo();
 }
 
+function cancelarClassificacao() {
+  if (estado.ocupado) {
+    estado.abortador?.abort();
+    return;
+  }
+  if (!estado.arquivo) return;
+  estado.arquivo = null;
+  estado.linhas = 0;
+  if (!estado.ranking) estado.nomeArquivo = "";
+  $("#arquivo").value = "";
+  $("#resumo-arquivo").hidden = true;
+  const avisoArq = $("#aviso-exemplo-arq");
+  if (avisoArq) avisoArq.hidden = true;
+  $("#aviso-erro").hidden = true;
+  $("#aviso-espera").hidden = true;
+  $("#prog").value = 0;
+  $("#prog-conta").textContent = "";
+  desenharTudo();
+  anunciar("Envio de arquivo cancelado.");
+}
+
 $("#classificar").addEventListener("click", classificar);
+$("#cancelar-classificacao")?.addEventListener("click", cancelarClassificacao);
 
 // Sem notícia por alguns segundos, a causa provável é a espera do limite por minuto.
 setInterval(() => {
@@ -547,6 +588,8 @@ function desenharEtapas() {
 
   const botao = $("#classificar");
   botao.disabled = estado.ocupado || !feito[1] || !feito[2];
+  const botaoCancelar = $("#cancelar-classificacao");
+  if (botaoCancelar) botaoCancelar.hidden = !(estado.ocupado || Boolean(estado.arquivo));
   // Um só botão principal por tela: "Classificar" antes do ranking, "Baixar" depois.
   botao.className = estado.ranking ? "btn btn-sec" : "btn btn-pri";
   botao.firstChild.textContent = estado.ocupado ? "Classificando… " : estado.ranking ? "Classificar de novo " : "Classificar ";

@@ -3,9 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Vitra — Qualificador de leads</title>
-<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-4">
-<link rel="stylesheet" href="style.css?v=0.9.0-4">
+<title>Vitra | Qualificador de leads</title>
+<link rel="icon" type="image/png" href="assets/favicon.png?v=0.9.0-7">
+<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-7">
+<link rel="stylesheet" href="style.css?v=0.9.0-7">
 </head>
 <body>
 <div class="shell" id="shell" data-menu="aberto">
@@ -14,15 +15,16 @@
     <div class="nav-topo">
       <img class="logo" src="assets/vitra-logo-transparente.png" alt="Vitra">
       <button type="button" class="nav-botao" id="menu-botao" aria-expanded="true" aria-controls="menu-lista" aria-label="Fechar menu" title="Fechar menu">
-        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-panel-left-close"></use></svg>
+        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-panel-left-close"></use></svg>
       </button>
     </div>
     <ul class="nav-lista" id="menu-lista">
       <li class="nav-ind" aria-hidden="true"></li>
-      <li><a class="nav-item" href="#/dashboard" data-tela="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-layout-dashboard"></use></svg><span class="nav-txt">Dashboard</span></a></li>
-      <li><a class="nav-item" href="#/nova" data-tela="nova" title="Nova análise"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-radar"></use></svg><span class="nav-txt">Nova análise</span></a></li>
-      <li><a class="nav-item" href="#/analisados" data-tela="analisados" title="Analisados"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-history"></use></svg><span class="nav-txt">Analisados</span></a></li>
-      <li><a class="nav-item" href="#/config" data-tela="config" title="Configuração"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-settings"></use></svg><span class="nav-txt">Configuração</span></a></li>
+      <li><a class="nav-item" href="#/dashboard" data-tela="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-layout-dashboard"></use></svg><span class="nav-txt">Dashboard</span></a></li>
+      <li><a class="nav-item" href="#/nova" data-tela="nova" title="Nova análise"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-radar"></use></svg><span class="nav-txt">Nova análise</span></a></li>
+      <li><a class="nav-item" href="#/analisados" data-tela="analisados" title="Analisados"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-history"></use></svg><span class="nav-txt">Analisados</span></a></li>
+      <li><a class="nav-item" href="#/dicas" data-tela="dicas" title="Dicas"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-lightbulb"></use></svg><span class="nav-txt">Dicas</span></a></li>
+      <li><a class="nav-item" href="#/config" data-tela="config" title="Configuração"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-settings"></use></svg><span class="nav-txt">Configuração</span></a></li>
     </ul>
     <p class="nav-pe nav-txt" id="nav-modo"></p>
   </nav>
@@ -36,7 +38,7 @@
           <h1 id="h-dashboard" tabindex="-1">Dashboard</h1>
           <div class="sub" id="dash-sub">Carregando o histórico…</div>
         </div>
-        <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-arrow-right"></use></svg></a>
+        <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-arrow-right"></use></svg></a>
       </header>
 
       <section class="vazio" id="dash-vazio" hidden>
@@ -86,7 +88,7 @@
               <p>Arraste aqui o CSV do Prospecta.</p>
               <div class="drop-acoes">
                 <input type="file" id="arquivo" accept=".csv,text/csv" class="so-leitor">
-                <label class="btn btn-sec" for="arquivo"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg#i-upload"></use></svg>Escolher arquivo</label>
+                <label class="btn btn-sec" for="arquivo"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-upload"></use></svg>Escolher arquivo</label>
                 <button type="button" class="btn btn-ter" id="exemplo">Usar dados de exemplo</button>
               </div>
             </div>
@@ -106,6 +108,7 @@
             <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
             <p class="nota" id="nota-tempo" hidden></p>
             <div class="aviso info" id="aviso-sem-chave" hidden></div>
+            <button type="button" class="btn btn-cancelar" id="cancelar-classificacao" hidden>Cancelar Classificação</button>
             <button type="button" class="btn btn-pri" id="classificar" disabled>Classificar <span class="kbd" aria-hidden="true">Ctrl ↵</span></button>
           </section>
         </aside>
@@ -171,6 +174,47 @@
       </div>
     </section>
 
+    <!-- ========== Dicas ========== -->
+    <section class="tela" id="tela-dicas" data-tela="dicas" aria-labelledby="h-dicas" hidden>
+      <header class="top">
+        <div>
+          <h1 id="h-dicas" tabindex="-1">Dicas</h1>
+          <div class="sub">Orientações rápidas para conseguir classificações mais assertivas.</div>
+        </div>
+      </header>
+      <div class="dicas">
+        <section class="card" aria-labelledby="dica-nicho">
+          <h2 class="eyebrow" id="dica-nicho">Nicho da empresa</h2>
+          <p>Se a planilha não for exportada do Prospecta, indique o nicho de cada empresa na coluna <code>Categoria</code> (ex.: Clínica odontológica, Oficina mecânica, Padaria) para a IA gerar motivos e abordagens com mais assertividade.</p>
+        </section>
+
+        <section class="card" aria-labelledby="dica-csv">
+          <h2 class="eyebrow" id="dica-csv">Formato do arquivo CSV</h2>
+          <p>O Vitra aceita estritamente arquivos <code>.csv</code> com separador ponto e vírgula (<code>;</code>), codificação UTF-8 e nota com vírgula (ex.: <code>4,6</code>). Planilhas <code>.xlsx</code> ou sem as colunas esperadas são recusadas.</p>
+        </section>
+
+        <section class="card" aria-labelledby="dica-modos">
+          <h2 class="eyebrow" id="dica-modos">Quando usar IA ou Regras</h2>
+          <p>Use o modo <strong>Regras</strong> para filtrar listas grandes (acima de 1.000 leads) na hora, offline e sem limite. Use o modo <strong>LLM</strong> quando quiser o diagnóstico detalhado, pontos de atenção e gancho de abordagem.</p>
+        </section>
+
+        <section class="card" aria-labelledby="dica-cache">
+          <h2 class="eyebrow" id="dica-cache">Cache automático</h2>
+          <p>Cada lead já classificado pela IA fica salvo no cache local. Se você cancelar ou pausar uma análise no meio do caminho, os leads já processados não gastam novos pedidos na próxima tentativa.</p>
+        </section>
+
+        <section class="card" aria-labelledby="dica-revisao">
+          <h2 class="eyebrow" id="dica-revisao">Revisão comercial</h2>
+          <p>Use o Vitra como ferramenta auxiliar: IAs podem cometer erros. O programa não abre sites, não lê comentários do Google Maps e não identifica franquias. Revise sempre antes de entrar em contato.</p>
+        </section>
+
+        <section class="card" aria-labelledby="dica-atalhos">
+          <h2 class="eyebrow" id="dica-atalhos">Atalhos e ajuste da tela</h2>
+          <p>Use <code>Ctrl + Enter</code> para classificar, <code>↑</code> e <code>↓</code> para navegar pelos leads e <code>Esc</code> para fechar o detalhe. Na Nova análise, arraste as divisórias das colunas (duplo clique restaura o padrão).</p>
+        </section>
+      </div>
+    </section>
+
     <!-- ========== Configuração ========== -->
     <section class="tela" id="tela-config" data-tela="config" aria-labelledby="h-config" hidden>
       <header class="top">
@@ -210,6 +254,6 @@
 </div>
 
 <p class="so-leitor" role="status" id="status"></p>
-<script src="app.js?v=0.9.0-4"></script>
+<script src="app.js?v=0.9.0-7"></script>
 </body>
 </html>

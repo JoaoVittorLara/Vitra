@@ -63,11 +63,16 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     icones = cliente.get("/assets/icones.svg")
 
     assert pagina.status_code == 200
-    assert "Vitra" in pagina.text
+    assert "<title>Vitra | Qualificador de leads</title>" in pagina.text
+    assert "Vitra —" not in pagina.text
+    assert 'href="assets/favicon.png' in pagina.text
     assert 'id="nota-tempo"' in pagina.text
     assert 'id="aviso-escopo"' in pagina.text
     assert 'id="aviso-exemplo"' in pagina.text
     assert 'id="aviso-sem-chave"' in pagina.text
+    assert 'id="tela-dicas"' in pagina.text
+    assert 'id="cancelar-classificacao"' in pagina.text
+    assert pagina.text.index('href="#/analisados"') < pagina.text.index('href="#/dicas"') < pagina.text.index('href="#/config"')
     assert 'https://console.groq.com/keys' in pagina.text
     assert 'rel="noopener noreferrer"' in pagina.text
     assert 'data-divisor="side"' in pagina.text
@@ -87,7 +92,14 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert "no-store" in script.headers.get("cache-control", "")
     assert "etag" not in script.headers
     assert icones.status_code == 200
+    assert "no-store" in icones.headers.get("cache-control", "")
+    assert "etag" not in icones.headers
     assert "<symbol" in icones.text
+    assert 'id="i-lightbulb"' in icones.text
+    for rota in ("/assets/favicon.png", "/favicon.ico"):
+        fav = cliente.get(rota)
+        assert fav.status_code == 200
+        assert fav.content.startswith(b"\x89PNG")
 
 
 def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
