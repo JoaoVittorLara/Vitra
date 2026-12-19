@@ -28,7 +28,7 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - Todo texto do CSV entra na tela como texto, nunca como HTML. Os testes de navegador usaram um CSV com `<img onerror>`, `<script>` e `<svg onload>` na empresa, na categoria e no bairro. Nada executou.
 - As colunas de contato não vão para a LLM, e a tela não as mostra.
 - O histórico guarda cada ranking em `historico/`, sem contatos e sem a chave. O nome do arquivo de cada análise nasce no servidor. O nome enviado pelo usuário nunca vira caminho. A rota `GET /api/historico/{id}` só aceita um id no formato do servidor, então um pedido não lê arquivos fora da pasta. Há testes para os dois casos.
-- Os ícones ficam em `web/assets/icones.svg`, dentro do projeto. A tela não carrega script de CDN.
+- Os ícones (`web/assets/icones.svg`) e o seletor de datas (`web/assets/vendor/flatpickr/`) ficam hospedados dentro do projeto. A tela não carrega scripts de CDN.
 
 ## Se a sua chave vazar
 

@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 
 load_dotenv()  # lê o arquivo .env da pasta do projeto
 
-VERSAO = "0.9.0"
+VERSAO = "0.9.5"
 PROVEDOR = "groq"
 MODELO = os.getenv("LLM_MODELO", "openai/gpt-oss-120b")
 VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v4")  # v4 mantém as 5 regras da v3 e devolve diagnóstico estruturado para prospecção

@@ -4,9 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vitra | Qualificador de leads</title>
-<link rel="icon" type="image/png" href="assets/favicon.png?v=0.9.0-7">
-<link rel="stylesheet" href="vitra-tokens.css?v=0.9.0-7">
-<link rel="stylesheet" href="style.css?v=0.9.0-7">
+<link rel="icon" type="image/png" href="assets/favicon.png?v=0.9.5">
+<link rel="stylesheet" href="vitra-tokens.css?v=0.9.5">
+<link rel="stylesheet" href="assets/vendor/flatpickr/flatpickr.min.css?v=0.9.5">
+<link rel="stylesheet" href="style.css?v=0.9.5">
 </head>
 <body>
 <div class="shell" id="shell" data-menu="aberto">
@@ -15,16 +16,16 @@
     <div class="nav-topo">
       <img class="logo" src="assets/vitra-logo-transparente.png" alt="Vitra">
       <button type="button" class="nav-botao" id="menu-botao" aria-expanded="true" aria-controls="menu-lista" aria-label="Fechar menu" title="Fechar menu">
-        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-panel-left-close"></use></svg>
+        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-panel-left-close"></use></svg>
       </button>
     </div>
     <ul class="nav-lista" id="menu-lista">
       <li class="nav-ind" aria-hidden="true"></li>
-      <li><a class="nav-item" href="#/dashboard" data-tela="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-layout-dashboard"></use></svg><span class="nav-txt">Dashboard</span></a></li>
-      <li><a class="nav-item" href="#/nova" data-tela="nova" title="Nova análise"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-radar"></use></svg><span class="nav-txt">Nova análise</span></a></li>
-      <li><a class="nav-item" href="#/analisados" data-tela="analisados" title="Analisados"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-history"></use></svg><span class="nav-txt">Analisados</span></a></li>
-      <li><a class="nav-item" href="#/dicas" data-tela="dicas" title="Dicas"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-lightbulb"></use></svg><span class="nav-txt">Dicas</span></a></li>
-      <li><a class="nav-item" href="#/config" data-tela="config" title="Configuração"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-settings"></use></svg><span class="nav-txt">Configuração</span></a></li>
+      <li><a class="nav-item" href="#/dashboard" data-tela="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-layout-dashboard"></use></svg><span class="nav-txt">Dashboard</span></a></li>
+      <li><a class="nav-item" href="#/nova" data-tela="nova" title="Nova análise"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-radar"></use></svg><span class="nav-txt">Nova análise</span></a></li>
+      <li><a class="nav-item" href="#/analisados" data-tela="analisados" title="Analisados"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-history"></use></svg><span class="nav-txt">Analisados</span></a></li>
+      <li><a class="nav-item" href="#/dicas" data-tela="dicas" title="Dicas"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-lightbulb"></use></svg><span class="nav-txt">Dicas</span></a></li>
+      <li><a class="nav-item" href="#/config" data-tela="config" title="Configuração"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-settings"></use></svg><span class="nav-txt">Configuração</span></a></li>
     </ul>
     <p class="nav-pe nav-txt" id="nav-modo"></p>
   </nav>
@@ -38,7 +39,7 @@
           <h1 id="h-dashboard" tabindex="-1">Dashboard</h1>
           <div class="sub" id="dash-sub">Carregando o histórico…</div>
         </div>
-        <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-arrow-right"></use></svg></a>
+        <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-arrow-right"></use></svg></a>
       </header>
 
       <section class="vazio" id="dash-vazio" hidden>
@@ -49,7 +50,12 @@
       </section>
 
       <div class="dash" id="dash-dados" hidden>
-        <div class="aviso info dash-aviso"><b>AVISO</b> Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises feitas por IA podem cometer erros e não substituem a sua revisão comercial.</div>
+        <div class="aviso info dash-aviso aviso-dispensavel" id="aviso-dash">
+          <span><b>AVISO</b> Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises feitas por IA podem cometer erros e não substituem a sua revisão comercial.</span>
+          <button type="button" class="aviso-fechar" data-fechar-aviso="ia" aria-label="Fechar aviso" title="Fechar aviso">
+            <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-x"></use></svg>
+          </button>
+        </div>
         <div class="kpis" id="kpis"></div>
         <div class="dash-grade">
           <section class="painel" aria-labelledby="t-dist">
@@ -88,7 +94,7 @@
               <p>Arraste aqui o CSV do Prospecta.</p>
               <div class="drop-acoes">
                 <input type="file" id="arquivo" accept=".csv,text/csv" class="so-leitor">
-                <label class="btn btn-sec" for="arquivo"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.0-7#i-upload"></use></svg>Escolher arquivo</label>
+                <label class="btn btn-sec" for="arquivo"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-upload"></use></svg>Escolher arquivo</label>
                 <button type="button" class="btn btn-ter" id="exemplo">Usar dados de exemplo</button>
               </div>
             </div>
@@ -133,9 +139,30 @@
 
           <div id="resultado" hidden>
             <div class="metrics" id="metricas"></div>
-            <div class="aviso info aviso-escopo" id="aviso-escopo"></div>
+            <div class="aviso info aviso-escopo aviso-dispensavel" id="aviso-escopo"></div>
             <div class="aviso cuidado aviso-escopo" id="aviso-exemplo" hidden></div>
-            <div class="bar" id="filtros" role="group" aria-label="Filtrar leads"></div>
+            <div class="bar" id="filtros">
+              <div class="filtro-wrap" id="filtro-wrap">
+                <button type="button" class="btn-filtrar" id="btn-filtrar" aria-expanded="false" aria-controls="filtros-painel" aria-haspopup="dialog">
+                  <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-filter"></use></svg>
+                  <span>Filtrar</span>
+                  <span class="filtro-badge" id="filtro-badge" hidden>0</span>
+                  <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-chevron-down"></use></svg>
+                </button>
+                <div class="filtros-painel" id="filtros-painel" role="dialog" aria-label="Filtrar leads" hidden>
+                  <div class="filtros-topo">
+                    <strong>Filtros</strong>
+                    <span class="filtros-ativos" id="filtros-ativos">0 ativos</span>
+                  </div>
+                  <div class="filtros-corpo" id="filtros-corpo"></div>
+                  <div class="filtros-pe">
+                    <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-filtros">Limpar filtros</button>
+                    <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-filtros">Aplicar filtros</button>
+                  </div>
+                </div>
+              </div>
+              <span class="bar-resumo" id="bar-resumo"></span>
+            </div>
             <div class="tbl-wrap">
               <table>
                 <caption class="so-leitor">Leads ranqueados. Selecione um lead para ver o motivo.</caption>
@@ -165,6 +192,46 @@
         <p>Cada CSV classificado aparece aqui, com a data, o modo e os números. Selecione uma análise para abrir o ranking de novo.</p>
         <a class="btn btn-sec" href="#/nova">Fazer uma análise</a>
       </section>
+      <div class="bar bar-hist" id="hist-filtros" hidden>
+        <div class="filtro-wrap" id="hist-filtro-wrap">
+          <button type="button" class="btn-filtrar" id="btn-filtrar-data" aria-expanded="false" aria-controls="hist-data-painel" aria-haspopup="dialog">
+            <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-calendar"></use></svg>
+            <span id="hist-btn-rotulo">Filtrar por data</span>
+            <span class="filtro-badge" id="hist-filtro-badge" hidden>1</span>
+            <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-chevron-down"></use></svg>
+          </button>
+          <div class="filtros-painel filtros-data-painel" id="hist-data-painel" role="dialog" aria-label="Filtrar análises por data" hidden>
+            <div class="filtros-topo">
+              <strong>Período</strong>
+              <span class="filtros-ativos" id="hist-data-resumo">Todo o período</span>
+            </div>
+            <div class="data-grade">
+              <div class="data-atalhos" id="hist-data-atalhos" role="group" aria-label="Atalhos de período">
+                <button type="button" class="data-atalho" data-preset="todos" aria-pressed="true">Todo o período</button>
+                <button type="button" class="data-atalho" data-preset="hoje" aria-pressed="false">Hoje</button>
+                <button type="button" class="data-atalho" data-preset="7d" aria-pressed="false">Últimos 7 dias</button>
+                <button type="button" class="data-atalho" data-preset="30d" aria-pressed="false">Últimos 30 dias</button>
+                <button type="button" class="data-atalho" data-preset="mes_atual" aria-pressed="false">Este mês</button>
+                <button type="button" class="data-atalho" data-preset="mes_anterior" aria-pressed="false">Mês passado</button>
+                <button type="button" class="data-atalho" data-preset="ano_atual" aria-pressed="false">Este ano</button>
+              </div>
+              <div class="data-cal-col">
+                <div class="data-escopo">
+                  <button type="button" class="chip" id="btn-mes-inteiro">Mês inteiro</button>
+                  <button type="button" class="chip" id="btn-ano-inteiro">Ano inteiro</button>
+                </div>
+                <input type="text" id="hist-calendario-input" class="so-leitor" tabindex="-1" aria-label="Selecionar intervalo de datas">
+                <div class="data-cal-host" id="hist-calendario-host"></div>
+              </div>
+            </div>
+            <div class="filtros-pe">
+              <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-data">Limpar filtro</button>
+              <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-data">Aplicar filtro</button>
+            </div>
+          </div>
+        </div>
+        <span class="bar-resumo" id="hist-resumo"></span>
+      </div>
       <div class="tbl-wrap" id="hist-tabela" hidden>
         <table class="tbl-hist">
           <caption class="so-leitor">Análises gravadas, da mais nova para a mais antiga. Selecione uma para abrir o ranking.</caption>
@@ -254,6 +321,8 @@
 </div>
 
 <p class="so-leitor" role="status" id="status"></p>
-<script src="app.js?v=0.9.0-7"></script>
+<script src="assets/vendor/flatpickr/flatpickr.min.js?v=0.9.5"></script>
+<script src="assets/vendor/flatpickr/pt.min.js?v=0.9.5"></script>
+<script src="app.js?v=0.9.5"></script>
 </body>
 </html>

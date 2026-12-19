@@ -72,6 +72,15 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="aviso-sem-chave"' in pagina.text
     assert 'id="tela-dicas"' in pagina.text
     assert 'id="cancelar-classificacao"' in pagina.text
+    assert 'id="btn-filtrar"' in pagina.text
+    assert 'id="filtros-painel"' in pagina.text
+    assert 'id="btn-limpar-filtros"' in pagina.text
+    assert 'id="btn-aplicar-filtros"' in pagina.text
+    assert 'id="btn-filtrar-data"' in pagina.text
+    assert 'id="hist-data-painel"' in pagina.text
+    assert 'id="btn-limpar-data"' in pagina.text
+    assert 'id="btn-aplicar-data"' in pagina.text
+    assert 'data-fechar-aviso="ia"' in pagina.text
     assert pagina.text.index('href="#/analisados"') < pagina.text.index('href="#/dicas"') < pagina.text.index('href="#/config"')
     assert 'https://console.groq.com/keys' in pagina.text
     assert 'rel="noopener noreferrer"' in pagina.text
@@ -96,6 +105,18 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert "etag" not in icones.headers
     assert "<symbol" in icones.text
     assert 'id="i-lightbulb"' in icones.text
+    assert 'id="i-filter"' in icones.text
+    assert 'id="i-chevron-down"' in icones.text
+    assert 'id="i-x"' in icones.text
+    assert 'id="i-calendar"' in icones.text
+    for rota in (
+        "/assets/vendor/flatpickr/flatpickr.min.js",
+        "/assets/vendor/flatpickr/pt.min.js",
+        "/assets/vendor/flatpickr/flatpickr.min.css",
+    ):
+        fp = cliente.get(rota)
+        assert fp.status_code == 200
+        assert len(fp.content) > 500
     for rota in ("/assets/favicon.png", "/favicon.ico"):
         fav = cliente.get(rota)
         assert fav.status_code == 200

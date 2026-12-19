@@ -6,14 +6,29 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Não lançado]
 
-- Nova tela **Dicas** no menu lateral (entre **Analisados** e **Configuração**) com orientações práticas de uso e preenchimento de planilhas.
-- Botão **Cancelar Classificação** na tela **Nova análise** para remover um arquivo selecionado ou interromper uma classificação em andamento preservando o cache.
-- Diagnóstico comercial estruturado na análise com IA: tipo de oferta (site novo ou melhoria), pontos de atenção, canal sugerido, gancho de abordagem com botão **Copiar abordagem** e alerta quando a IA e as regras divergem na prioridade.
-- Aviso inicial de requisitos (chave de API própria para IA e entrada estrita em CSV do Prospecta) e orientação de chave própria na interface.
 - Modo híbrido (regras descartam rápido e IA aprofunda só os bons leads) e suporte opcional a outros provedores (ChatGPT, DeepSeek e Claude) planejados para a `1.1.0`.
 - Publicação da versão estável `1.0.0`.
 - Demo online com dados de exemplo.
 - Suporte a Docker.
+
+## [0.9.5] - 2026-12-19
+
+Melhorias de experiência, filtros, diagnóstico da IA e fluidez da interface.
+
+### Adicionado
+- Diagnóstico comercial estruturado na análise com IA: tipo de oferta (site novo ou melhoria), pontos de atenção, canal sugerido, gancho de abordagem com botão **Copiar abordagem** e alerta quando a IA e as regras divergem na prioridade.
+- Aviso inicial de requisitos (chave de API própria para IA e entrada estrita em CSV do Prospecta) e orientação de chave própria na interface.
+- Nova tela **Dicas** no menu lateral (entre **Analisados** e **Configuração**) com orientações práticas de uso e preenchimento de planilhas.
+- Botão **Cancelar Classificação** na tela **Nova análise** para remover um arquivo selecionado ou interromper uma classificação em andamento preservando o cache.
+- Novo painel de filtros combináveis na tela **Nova análise** (menu suspenso **Filtrar** com contador de filtros ativos, agrupando prioridades e divergências, site, nota, status do lead e canais de contato, além de ações para limpar e aplicar).
+- Painel de detalhes retrátil na tela **Nova análise** com seções expansíveis (Motivo, Pontos de atenção, Abordagem sugerida, LLM e regras e Dados enviados à LLM) e botão **X** no canto superior esquerdo para recolher e reabrir o painel clicando na empresa.
+- Botão **X** no aviso de uso auxiliar da IA para economizar espaço durante a sessão.
+- Filtro de datas com calendário em intervalo na tela **Analisados** (seleção de 1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos como Hoje, Últimos 7 dias, Últimos 30 dias, Este mês, Mês passado e Este ano).
+- Ícone oficial do Vitra na aba do navegador.
+
+### Alterado
+- Padronização de altura e bordas das badges e reforço do alinhamento numérico à direita e textual à esquerda nas tabelas.
+- Otimização de desempenho e fluidez a 60 fps em listas grandes (tabela virtualizada, animações sem desfoque pesado e redimensionamento suave das colunas).
 
 ## [0.9.0] - 2026-12-04
 

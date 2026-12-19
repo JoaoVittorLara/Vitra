@@ -33,7 +33,7 @@ O Vitra não usa código desses projetos. Ele só lê o arquivo CSV que o painel
 | [groq](https://pypi.org/project/groq/) | Apache-2.0 |
 | [pytest](https://docs.pytest.org) | MIT |
 
-As licenças vêm dos metadados dos pacotes instalados, em 13/11/2026. As dependências dessas bibliotecas estão em `requirements.txt`.
+As licenças vêm dos metadados dos pacotes instalados. As dependências dessas bibliotecas estão em `requirements.txt`.
 
 ### Interface web
 
@@ -44,12 +44,13 @@ As licenças vêm dos metadados dos pacotes instalados, em 13/11/2026. As depend
 | [uvicorn](https://www.uvicorn.org) | BSD-3-Clause |
 | [python-multipart](https://pypi.org/project/python-multipart/) | Apache-2.0 |
 
-As licenças vêm dos metadados dos pacotes instalados, em 15/11/2026. A tela em si usa HTML, CSS e JavaScript puros, sem biblioteca.
+As licenças vêm dos metadados dos pacotes instalados. A tela em si usa HTML, CSS e JavaScript puros, sem framework e sem build, com apenas o seletor de datas Flatpickr hospedado localmente.
 
 | Item | Origem | Licença |
 | --- | --- | --- |
+| Seletor de datas em intervalo | [Flatpickr](https://flatpickr.js.org) `4.6.13` (`flatpickr.min.js`, `pt.min.js` e `flatpickr.min.css`), hospedado localmente em `web/assets/vendor/flatpickr/` | MIT |
 | Ícones do menu e dos botões | [Lucide](https://lucide.dev), pacote `lucide-static` 1.61.0, copiados para `web/assets/icones.svg` | ISC |
-| Tempos, curvas e receitas das animações (menu, troca de tela, números do dashboard) | Adaptados de [transitions.dev](https://transitions.dev), de Jakub Antalik | Uso pessoal e comercial permitido; a biblioteca não pode ser redistribuída como kit |
+| Tempos, curvas e receitas das animações (menu, troca de tela, dropdowns, acordeões e números do dashboard) | Adaptados de [transitions.dev](https://transitions.dev), de Jakub Antalik | Uso pessoal e comercial permitido; a biblioteca não pode ser redistribuída como kit |
 
 ## Fontes e logo
 
@@ -60,7 +61,7 @@ As licenças vêm dos metadados dos pacotes instalados, em 15/11/2026. A tela em
 | JetBrains Mono | [Google Fonts](https://fonts.google.com/specimen/JetBrains+Mono), de JetBrains | SIL Open Font License 1.1 |
 | Logo e direção visual do Vitra | Fornecidos pelo autor do projeto | Definida pelo autor |
 
-As três fontes não ficam no repositório. A tela as carrega do Google Fonts ao abrir. A licença de cada uma foi conferida no repositório oficial dela, em 15/11/2026.
+As três fontes não ficam no repositório. A tela as carrega do Google Fonts ao abrir. A licença de cada uma foi conferida no repositório oficial dela.
 
 ## Selos
 

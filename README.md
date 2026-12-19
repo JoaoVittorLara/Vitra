@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 05/12/2026, com Python 3.14.7 no Windows 11. 107 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 19/12/2026, com Python 3.14.7 no Windows 11. 107 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -154,7 +154,7 @@ O Vitra remove as colunas de contato antes de qualquer outra etapa. Testes autom
 | | Vitra com LLM | Vitra só com regras | Avaliar à mão | Perguntar a um chat de IA |
 | --- | --- | --- | --- | --- |
 | Precisa de chave e de internet | Sim, chave do Groq | Não | Não | Sim, conta no serviço |
-| O que sai do seu computador | 14 campos, sem contato | Nada | Nada | O que você colar |
+| O que sai do seu computador | 17 campos, sem contato | Nada | Nada | O que você colar |
 | Mesma entrada, mesma resposta | Sim (temperatura 0 e cache) | Sim | Depende da pessoa e do dia | Não garantido |
 | Explica o motivo de cada lead | Sim, em frase natural | Sim, em frase fixa | Só se você escrever | Sim, sem formato fixo |
 | Aplica o seu critério | Se estiver no prompt | Se estiver no código | Sim | Só se você descrever a cada conversa |
@@ -270,15 +270,16 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 
 **Para abrir:** dê dois cliques em `iniciar.bat` (Windows) ou rode `python api.py`. A tela abre em `http://127.0.0.1:8000`. Para parar, feche a janela do terminal.
 
-**O menu à esquerda** tem quatro telas. O botão no topo do menu abre e fecha a lista. Fechado, o menu mostra só os ícones.
+**O menu à esquerda** tem cinco telas. O botão no topo do menu abre e fecha a lista. Fechado, o menu mostra só os ícones.
 
 - **Dashboard**, a primeira tela. Ela soma todas as análises: arquivos analisados, empresas analisadas, nota média, bons leads, as prioridades, o modo de cada análise e as 5 últimas análises. Uma empresa que aparece em vários arquivos conta uma vez.
-- **Nova análise.** São quatro etapas:
+- **Nova análise.** São quatro etapas, com colunas redimensionáveis:
   1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo". A tela lista as colunas e risca as de contato.
   2. **Modo e chave.** Ficam na tela Configuração.
-  3. **Classificar.** A tela mostra o progresso de cada lead e quantos vieram do cache.
-  4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Filtre por prioridade e abra um lead para ver os dados que a LLM recebeu. Baixe o CSV ranqueado.
-- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga. Selecione uma para abrir o ranking de novo e baixar o CSV.
+  3. **Classificar.** A tela mostra o progresso de cada lead, quantos vieram do cache e permite interromper pelo botão **Cancelar Classificação** sem perder o cache.
+  4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Use o menu **Filtrar** para combinar filtros (prioridade, divergências, site, nota, status e canais de contato), expanda ou retraia as seções do painel de detalhes (ou feche pelo botão **X**) e baixe o CSV ranqueado.
+- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga, com filtro de datas por calendário (1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos). Selecione uma análise para abrir o ranking de novo e baixar o CSV.
+- **Dicas.** Orientações rápidas de preenchimento da planilha, escolha entre IA e regras, uso do cache e atalhos da tela.
 - **Configuração.** Escolha entre LLM e regras. No modo LLM, cole a chave do Groq, a menos que o `.env` já tenha uma. A tela mostra o modelo, a versão do prompt e os campos que vão à LLM. Nada desta tela é salvo.
 
 **Histórico:** cada classificação feita pela tela vira um arquivo JSON na pasta `historico/`. A pasta fica fora do Git, porque guarda o nome das empresas. Para apagar o histórico, apague a pasta.
@@ -302,7 +303,7 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 Vitra/
 ├── api.py                              API da interface web
 ├── iniciar.bat                         abre a interface com dois cliques
-├── web/                                a tela: index.html, style.css, app.js e os ícones
+├── web/                                a tela: index.html, style.css, app.js, ícones e seletor de datas local (Flatpickr)
 ├── data/
 │   ├── leads_ficticios.csv             30 leads inventados, no formato do Prospecta
 │   └── leads_ficticios_ranqueado.csv   exemplo de saída
