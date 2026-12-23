@@ -66,11 +66,22 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert "<title>Vitra | Qualificador de leads</title>" in pagina.text
     assert "Vitra —" not in pagina.text
     assert 'href="assets/favicon.png' in pagina.text
-    assert 'id="nota-tempo"' in pagina.text
-    assert 'id="aviso-escopo"' in pagina.text
+    assert 'src="assets/vitra-logo-transparente.png"' in pagina.text
+    assert 'class="topbar"' in pagina.text
+    assert 'id="tela-dashboard"' in pagina.text
+    assert 'id="tela-analisados"' in pagina.text
+    assert 'id="tela-ranking"' in pagina.text
+    assert 'id="tela-nova"' in pagina.text
+    assert 'id="tela-dicas"' in pagina.text
+    assert 'id="tela-config"' in pagina.text
+    assert 'id="wiz-etapa-1"' in pagina.text
+    assert 'id="wiz-etapa-2"' in pagina.text
+    assert 'id="wiz-etapa-3"' in pagina.text
+    assert 'id="wiz-etapa-4"' in pagina.text
+    assert 'id="painel-avancado"' in pagina.text
     assert 'id="aviso-exemplo"' in pagina.text
     assert 'id="aviso-sem-chave"' in pagina.text
-    assert 'id="tela-dicas"' in pagina.text
+    assert 'id="pausar-classificacao"' in pagina.text
     assert 'id="cancelar-classificacao"' in pagina.text
     assert 'id="btn-filtrar"' in pagina.text
     assert 'id="filtros-painel"' in pagina.text
@@ -80,11 +91,15 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="hist-data-painel"' in pagina.text
     assert 'id="btn-limpar-data"' in pagina.text
     assert 'id="btn-aplicar-data"' in pagina.text
+    assert 'id="rank-busca"' in pagina.text
+    assert 'id="hist-busca"' in pagina.text
+    assert 'id="modo-cards"' in pagina.text
+    assert 'id="modal-comparar"' in pagina.text
+    assert 'id="modal-detalhes"' in pagina.text
     assert 'data-fechar-aviso="ia"' in pagina.text
     assert pagina.text.index('href="#/analisados"') < pagina.text.index('href="#/dicas"') < pagina.text.index('href="#/config"')
     assert 'https://console.groq.com/keys' in pagina.text
     assert 'rel="noopener noreferrer"' in pagina.text
-    assert 'data-divisor="side"' in pagina.text
     assert 'data-divisor="det"' in pagina.text
     assert "no-store" in pagina.headers.get("cache-control", "")
     assert "etag" not in pagina.headers
@@ -109,6 +124,9 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="i-chevron-down"' in icones.text
     assert 'id="i-x"' in icones.text
     assert 'id="i-calendar"' in icones.text
+    assert 'id="i-check"' in icones.text
+    assert 'id="i-lock"' in icones.text
+    assert 'id="i-zap"' in icones.text
     for rota in (
         "/assets/vendor/flatpickr/flatpickr.min.js",
         "/assets/vendor/flatpickr/pt.min.js",
@@ -125,12 +143,38 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
 
 def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "chave-secreta-do-env-1234")
+    monkeypatch.setenv("PAGESPEED_API_KEY", "chave-pagespeed-secreta-9999")
 
     resposta = cliente.get("/api/info")
+    dados = resposta.json()
 
-    assert resposta.json()["chave_no_env"] is True
-    assert resposta.json()["versao"] == config.VERSAO
+    assert dados["chave_no_env"] is True
+    assert dados["chave_pagespeed_no_env"] is True
+    assert dados["versao"] == config.VERSAO
+    assert dados["prompts_disponiveis"] == ["v4", "v3", "v2"]
+    assert [m["id"] for m in dados["modos"]] == ["rapido", "normal", "profundo"]
+    assert dados["modos"][0]["disponivel"] is True
+    assert dados["modos"][1]["disponivel"] is True
+    assert dados["modos"][2]["disponivel"] is False
     assert "chave-secreta" not in resposta.text
+    assert "chave-pagespeed-secreta" not in resposta.text
+
+
+def test_classificar_aceita_modos_rapido_normal_e_recusa_profundo(cliente, llm_simulada, monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "chave-falsa")
+    conteudo = CSV_FICTICIO.read_bytes()
+
+    resp_rapido = enviar(cliente, conteudo, classificador="rapido")
+    assert resp_rapido.status_code == 200
+    assert len(linhas(resp_rapido)[-1]["ranking"]) == 30
+
+    resp_normal = enviar(cliente, conteudo, classificador="normal")
+    assert resp_normal.status_code == 200
+    assert len(linhas(resp_normal)[-1]["ranking"]) == 30
+
+    resp_profundo = enviar(cliente, conteudo, classificador="profundo")
+    assert resp_profundo.status_code == 400
+    assert "em desenvolvimento" in resp_profundo.json()["detail"].lower()
 
 
 def test_exemplo_devolve_os_leads_ficticios(cliente):
@@ -304,3 +348,72 @@ def test_escolher_porta_devolve_none_quando_todas_estao_ocupadas(monkeypatch):
     monkeypatch.setattr(api, "porta_livre", lambda porta: False)
 
     assert api.escolher_porta(8000, tentativas=5) is None
+
+
+def test_inspecionar_devolve_resumo_e_avisos(cliente):
+    resp = cliente.post("/api/inspecionar", files={"arquivo": ("leads.csv", CSV_FICTICIO.read_bytes(), "text/csv")})
+
+    assert resp.status_code == 200
+    dados = resp.json()
+    assert dados["leads_validos"] == 30
+    assert dados["sem_nome"] == 0
+    assert dados["duplicados"] == 0
+    assert dados["tamanho_bytes"] == len(CSV_FICTICIO.read_bytes())
+
+
+def test_classificar_valida_opcoes_avancadas_antes_do_stream(cliente):
+    conteudo = CSV_FICTICIO.read_bytes()
+
+    assert enviar(cliente, conteudo, classificador="regras", versao_prompt="v99").status_code == 400
+    assert enviar(cliente, conteudo, classificador="regras", temperatura="1.5").status_code == 400
+
+
+def test_classificar_grava_contatos_locais_so_no_historico_e_transmite_lead_atual(cliente, llm_simulada):
+    eventos = linhas(enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="normal"))
+    progresso, final = eventos[:-1], eventos[-1]
+
+    assert progresso[0]["lead_atual"]["empresa"] == "Padaria Aurora Dourada"
+    assert final["duracao_segundos"] is not None
+    analise = cliente.get(f"/api/historico/{final['historico_id']}").json()
+    assert "contatos_locais" in analise
+    assert len(analise["contatos_locais"]) > 0
+
+
+def test_limpar_cache_remove_entradas_do_csv(cliente, tmp_path, monkeypatch):
+    chamado = {}
+
+    def limpar_fake(leads, **kwargs):
+        chamado["total"] = len(leads)
+        chamado["versao"] = kwargs.get("versao_prompt")
+        return 5
+
+    monkeypatch.setattr(llm, "limpar_cache_leads", limpar_fake)
+    resp = cliente.post(
+        "/api/cache/limpar",
+        files={"arquivo": ("leads.csv", CSV_FICTICIO.read_bytes(), "text/csv")},
+        data={"versao_prompt": "v4"},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json() == {"removidos": 5}
+    assert chamado == {"total": 30, "versao": "v4"}
+
+
+def test_atualizar_status_regenerar_e_reanalisar_no_historico(cliente, llm_simulada):
+    final = linhas(enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="rapido"))[-1]
+    id_analise = final["historico_id"]
+    lead_id = final["ranking"][0]["lead_id"]
+
+    resp_status = cliente.patch(f"/api/historico/{id_analise}/leads/{lead_id}", json={"status": "contatado"})
+    assert resp_status.status_code == 200
+    assert resp_status.json()["lead"]["status_comercial"] == "contatado"
+
+    resp_regen = cliente.post(f"/api/historico/{id_analise}/leads/{lead_id}/regenerar", json={"chave": ""})
+    assert resp_regen.status_code == 200
+    assert resp_regen.json()["lead"]["motivo"] == "Motivo simulado."
+
+    resp_reanalisar = cliente.post(f"/api/historico/{id_analise}/reanalisar-normal")
+    assert resp_reanalisar.status_code == 200
+    eventos = linhas(resp_reanalisar)
+    assert len(eventos[-1]["ranking"]) == 30
+    assert eventos[-1]["historico_id"] != id_analise

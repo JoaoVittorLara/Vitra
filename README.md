@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 19/12/2026, com Python 3.14.7 no Windows 11. 107 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 22/12/2026, com Python 3.14.7 no Windows 11. 120 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -255,7 +255,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 107 testes não chamam a API: eles usam um cliente simulado.
+Os 120 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -270,21 +270,21 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 
 **Para abrir:** dê dois cliques em `iniciar.bat` (Windows) ou rode `python api.py`. A tela abre em `http://127.0.0.1:8000`. Para parar, feche a janela do terminal.
 
-**O menu à esquerda** tem cinco telas. O botão no topo do menu abre e fecha a lista. Fechado, o menu mostra só os ícones.
+**A barra superior** concentra cinco telas:
 
-- **Dashboard**, a primeira tela. Ela soma todas as análises: arquivos analisados, empresas analisadas, nota média, bons leads, as prioridades, o modo de cada análise e as 5 últimas análises. Uma empresa que aparece em vários arquivos conta uma vez.
-- **Nova análise.** São quatro etapas, com colunas redimensionáveis:
-  1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo". A tela lista as colunas e risca as de contato.
-  2. **Modo e chave.** Ficam na tela Configuração.
-  3. **Classificar.** A tela mostra o progresso de cada lead, quantos vieram do cache e permite interromper pelo botão **Cancelar Classificação** sem perder o cache.
-  4. **Revisar e baixar.** O ranking aparece com prioridade, veredito e motivo. Use o menu **Filtrar** para combinar filtros (prioridade, divergências, site, nota, status e canais de contato), expanda ou retraia as seções do painel de detalhes (ou feche pelo botão **X**) e baixe o CSV ranqueado.
-- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga, com filtro de datas por calendário (1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos). Selecione uma análise para abrir o ranking de novo e baixar o CSV.
-- **Dicas.** Orientações rápidas de preenchimento da planilha, escolha entre IA e regras, uso do cache e atalhos da tela.
-- **Configuração.** Escolha entre LLM e regras. No modo LLM, cole a chave do Groq, a menos que o `.env` já tenha uma. A tela mostra o modelo, a versão do prompt e os campos que vão à LLM. Nada desta tela é salvo.
+- **Dashboard**, a primeira tela. Ela soma todas as análises: arquivos analisados, empresas analisadas, nota média, bons leads, as prioridades, o modo de cada análise, as 5 últimas análises e um aviso de comparação quando o mesmo arquivo foi analisado mais de uma vez. Uma empresa que aparece em vários arquivos conta uma vez.
+- **Nova análise.** Um assistente guiado em quatro etapas:
+  1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo".
+  2. **Modo e chave.** Mostra o resumo do arquivo (com avisos de linhas sem nome ou duplicadas), os modos de análise (**Rápido** offline/grátis, **Normal** com IA e **Profundo** sinalizado como *Em breve*), o status da chave Groq, o que a IA recebe (e o que nunca sai da máquina) e o painel **Avançado** (versão do prompt, temperatura e cache).
+  3. **Classificar.** Mostra o progresso ao vivo por lead, velocidade, tempo restante, os últimos leads classificados, resultado parcial por prioridade e botões **Pausar/Retomar** e **Cancelar** preservando o cache.
+  4. **Revisar e baixar.** Exibe o resumo da conclusão, prévia do Top 3 e atalhos para abrir o ranking completo ou baixar o CSV ranqueado.
+- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga, com busca por arquivo, filtro por modo, filtro de datas por calendário (1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos) e comparação entre versões do mesmo arquivo. Ao selecionar uma análise, abre a tela dedicada de ranking com cartões clicáveis, busca por lead ou bairro, chips rápidos, menu **Filtrar** combinável e painel lateral de prospecção (atalhos locais para **Abrir WhatsApp**, **Copiar** abordagem, **Marcar como contatado**, **Descartar**, **Regenerar** abordagem com IA e **Reanalisar no modo Normal**).
+- **Dicas.** Orientações rápidas de preenchimento da planilha, escolha entre Rápido e Normal, uso do cache e atalhos da tela.
+- **Configuração.** Escolha entre os modos de análise. No modo Normal, cole a chave do Groq, a menos que o `.env` já tenha uma. A tela mostra o modelo, a versão do prompt e os campos que vão à LLM. Nada desta tela é salvo.
 
-**Histórico:** cada classificação feita pela tela vira um arquivo JSON na pasta `historico/`. A pasta fica fora do Git, porque guarda o nome das empresas. Para apagar o histórico, apague a pasta.
+**Histórico:** cada classificação feita pela tela vira um arquivo JSON na pasta `historico/`. A pasta fica fora do Git, porque guarda o nome das empresas, o status comercial e os links locais de contato da sua máquina. Para apagar o histórico, apague a pasta.
 
-**Como usar o teclado:** Tab entre os controles, as setas para cima e para baixo entre os leads, Esc para fechar o detalhe (ou o menu, no celular) e Ctrl+Enter para classificar.
+**Como usar o teclado:** Tab entre os controles, as setas para cima e para baixo entre os leads, `W` para abrir o WhatsApp, `C` para copiar a abordagem, `Esc` para fechar filtros, modais ou o painel de detalhes e `Ctrl+Enter` para classificar.
 
 **O que a tela garante:**
 
@@ -320,7 +320,7 @@ Vitra/
 │   ├── config.py                       único arquivo que lê o modelo e a chave
 │   ├── cli.py                          linha de comando
 │   └── historico.py                    grava e soma as análises da tela
-├── tests/                              107 testes
+├── tests/                              120 testes
 ├── results/                            métricas e vereditos de cada execução
 ├── CHANGELOG.md                        histórico de versões (SemVer)
 ├── .env.example                        modelo do arquivo de chaves

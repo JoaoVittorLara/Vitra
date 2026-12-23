@@ -24,9 +24,9 @@ O autor conferiu cada compromisso da interface web em navegador real. Isto vale 
 
 | Compromisso | Resultado |
 | --- | --- |
-| Tudo pelo teclado | Cumprido. Tab entre os controles, setas para cima e para baixo entre os leads, setas esquerda/direita nas divisórias redimensionáveis, Esc fecha filtros/detalhe (ou o menu no celular) devolvendo o foco, e Ctrl+Enter classifica. Testado. |
-| Menu | Cumprido. O botão de abrir e fechar tem `aria-expanded` e um rótulo que muda ("Abrir menu" ou "Fechar menu"). O item ativo tem `aria-current="page"`. Fechado, cada ícone mantém o nome no rótulo do link. No celular, Esc fecha o menu e devolve o foco ao botão. Testado. |
-| Filtros e painel de detalhes | Cumprido. Os menus suspensos **Filtrar** e **Filtrar por data** usam `role="dialog"`, `aria-expanded` e `aria-controls`; as seções retráteis do detalhe usam `aria-expanded` e `aria-controls`; quando fechado pelo botão **X** ou `Esc`, o painel recebe `inert` e `aria-hidden="true"`. Testado. |
+| Tudo pelo teclado | Cumprido. Tab entre os controles, setas para cima e para baixo entre os leads, `W` para abrir WhatsApp, `C` para copiar abordagem, Esc fecha filtros/modais/detalhe devolvendo o foco, e Ctrl+Enter classifica na Etapa 2. Testado. |
+| Menu | Cumprido. Barra superior de 60 px com rótulo (`aria-label` e `title`) em cada ícone e `aria-current="page"` na tela ativa (incluindo o ranking aberto dentro de Analisados). Testado. |
+| Filtros e painel de detalhes | Cumprido. Os menus suspensos **Filtrar** e **Filtrar por data** e os modais **Detalhes da análise** e **Comparar** usam `role="dialog"`; as seções retráteis do detalhe usam `aria-expanded` e `aria-controls`; quando fechado pelo botão **X** ou `Esc`, o painel recebe `inert` e `aria-hidden="true"`. Testado. |
 | Troca de tela | Cumprido. O foco vai para o título da tela nova, e o leitor de tela anuncia a tela. O botão Voltar do navegador volta à tela anterior. Testado. |
 | Foco sempre visível | Cumprido. Contorno de 2 px, com contraste de 10,24:1 a 10,68:1. |
 | Status e prioridade além da cor | Cumprido. A tela escreve "bom lead", "descartar", "P1", "P2", "P3", "concorda" e "diverge". O modo escolhido leva um "✓". |

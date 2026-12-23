@@ -4,12 +4,21 @@ Todas as mudanças relevantes do Vitra são registradas neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.9.8] - 2026-12-22
 
-- Modo híbrido (regras descartam rápido e IA aprofunda só os bons leads) e suporte opcional a outros provedores (ChatGPT, DeepSeek e Claude) planejados para a `1.1.0`.
-- Publicação da versão estável `1.0.0`.
-- Demo online com dados de exemplo.
-- Suporte a Docker.
+Redesign completo da interface, assistente guiado em etapas, sistema de modos e painel de prospecção.
+
+### Adicionado
+- Sistema de modos de análise (**Rápido** offline/grátis para 1.000+ leads, **Normal** com IA e **Profundo** sinalizado como *Em breve*).
+- Assistente guiado de 4 etapas em **Nova análise** (**Enviar CSV**, **Modo e chave** com painel **Avançado** para versão do prompt, temperatura e cache, **Classificando** ao vivo com **Pausar/Retomar**, **Últimos classificados** e **Resultado parcial**, e **Análise concluída** com prévia do Top 3).
+- Inspeção prévia do CSV na Etapa 2 exibindo avisos de linhas sem nome ou duplicadas e resumo de campos enviados à IA.
+- Tela dedicada de ranking em **Analisados** com 4 cartões de indicadores clicáveis, busca por empresa ou bairro, chips rápidos, ordenação por avaliações e painel lateral de prospecção (**Abrir WhatsApp**, **Copiar**, **Marcar como contatado**, **Descartar**, **Regenerar** abordagem com IA e **Reanalisar no modo Normal**).
+- Busca por arquivo, filtros por modo e banner **Comparar** (para ver quais leads mudaram de prioridade quando o mesmo arquivo foi analisado mais de uma vez) no **Dashboard** e em **Analisados**.
+- Atalhos de teclado adicionais no ranking: `W` para abrir o WhatsApp e `C` para copiar a abordagem sugerida.
+
+### Alterado
+- Nova navegação superior compacta (60 px) com a logo oficial do Vitra, substituindo o menu lateral vertical e liberando mais espaço útil para as tabelas e painéis.
+- Visual renovado em todas as telas com cartões arredondados, barras de progresso e indicadores semânticos de status comercial.
 
 ## [0.9.5] - 2026-12-19
 

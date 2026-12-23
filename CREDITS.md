@@ -56,12 +56,13 @@ As licenças vêm dos metadados dos pacotes instalados. A tela em si usa HTML, C
 
 | Item | Origem | Licença |
 | --- | --- | --- |
+| Inter | [Google Fonts](https://fonts.google.com/specimen/Inter), de Rasmus Andersson | SIL Open Font License 1.1 |
 | Plus Jakarta Sans | [Google Fonts](https://fonts.google.com/specimen/Plus+Jakarta+Sans), de Tokotype | SIL Open Font License 1.1 |
 | Newsreader | [Google Fonts](https://fonts.google.com/specimen/Newsreader), de Production Type | SIL Open Font License 1.1 |
 | JetBrains Mono | [Google Fonts](https://fonts.google.com/specimen/JetBrains+Mono), de JetBrains | SIL Open Font License 1.1 |
 | Logo e direção visual do Vitra | Fornecidos pelo autor do projeto | Definida pelo autor |
 
-As três fontes não ficam no repositório. A tela as carrega do Google Fonts ao abrir. A licença de cada uma foi conferida no repositório oficial dela.
+As fontes não ficam no repositório. A tela as carrega do Google Fonts ao abrir. A licença de cada uma foi conferida no repositório oficial dela.
 
 ## Selos
 

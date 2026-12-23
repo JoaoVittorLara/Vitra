@@ -41,23 +41,53 @@ def ranquear(leads: pd.DataFrame, classificador: str = "llm") -> pd.DataFrame:
     return _ordenar(leads.merge(vereditos[VEREDITO], on="lead_id"))[COLUNAS_DE_SAIDA]
 
 
-def ranquear_em_etapas(leads: pd.DataFrame, classificador: str = "llm", cliente=None):
+def ranquear_em_etapas(
+    leads: pd.DataFrame,
+    classificador: str = "llm",
+    cliente=None,
+    versao_prompt: str | None = None,
+    temperatura: float = 0.0,
+    usar_cache: bool = True,
+):
     """Como ranquear, mas avisa a cada lead. A interface usa para mostrar o progresso.
 
-    Gera um dicionário {"feitos", "total", "do_cache"} por lead e, por último, {"ranking": tabela}.
+    Gera um dicionário {"feitos", "total", "do_cache", "lead_atual"} por lead e, por último, {"ranking": tabela}.
+    O "lead_atual" traz só campos leves, sem nenhum contato. A tela usa para mostrar os últimos classificados.
     A tabela traz também o veredito das regras (colunas "_regras"), para a tela mostrar onde a LLM diverge.
     cliente: cliente da LLM criado com a chave da tela. Sem ele, vale a chave do .env.
+    versao_prompt, temperatura e usar_cache: opções da tela Avançado. Os valores padrão não mudam nada.
     """
     regras = baseline.classificar_leads(leads, baseline.classificar_regras_do_operador)[VEREDITO]
     if classificador == "regras":
         vereditos = regras.assign(do_cache=False)
     else:
+        padrao = (versao_prompt is None or versao_prompt == config.VERSAO_PROMPT) and temperatura == 0.0 and usar_cache
         linhas = []
         for feitos, lead in enumerate(leads.to_dict("records"), start=1):
-            do_cache = llm.veio_do_cache(lead)
-            veredito = llm.classificar(lead, cliente).model_dump()
+            if padrao:
+                do_cache = llm.veio_do_cache(lead)
+                veredito = llm.classificar(lead, cliente).model_dump()
+            else:
+                do_cache = usar_cache and llm.veio_do_cache(lead, versao_prompt=versao_prompt, temperatura=temperatura)
+                veredito = llm.classificar(
+                    lead, cliente, versao_prompt=versao_prompt, temperatura=temperatura, usar_cache=usar_cache
+                ).model_dump()
             linhas.append({"lead_id": lead["lead_id"], **veredito, "do_cache": do_cache})
-            yield {"feitos": feitos, "total": len(leads), "do_cache": do_cache}
+            nota = None if pd.isna(lead.get("nota")) else float(lead["nota"])
+            yield {
+                "feitos": feitos,
+                "total": len(leads),
+                "do_cache": do_cache,
+                "lead_atual": {
+                    "lead_id": lead["lead_id"],
+                    "empresa": lead["empresa"],
+                    "categoria": lead["categoria"],
+                    "bairro": lead["bairro"],
+                    "nota": nota,
+                    "bom_lead": bool(veredito["bom_lead"]),
+                    "prioridade": int(veredito["prioridade"]),
+                },
+            }
         vereditos = pd.DataFrame(linhas)
 
     das_regras = regras.rename(columns={coluna: f"{coluna}_regras" for coluna in VEREDITO[1:]})

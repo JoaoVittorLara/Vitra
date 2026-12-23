@@ -4,325 +4,742 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vitra | Qualificador de leads</title>
-<link rel="icon" type="image/png" href="assets/favicon.png?v=0.9.5">
-<link rel="stylesheet" href="vitra-tokens.css?v=0.9.5">
-<link rel="stylesheet" href="assets/vendor/flatpickr/flatpickr.min.css?v=0.9.5">
-<link rel="stylesheet" href="style.css?v=0.9.5">
+<link rel="icon" type="image/png" href="assets/favicon.png?v=0.9.8">
+<link rel="stylesheet" href="vitra-tokens.css?v=0.9.8">
+<link rel="stylesheet" href="assets/vendor/flatpickr/flatpickr.min.css?v=0.9.8">
+<link rel="stylesheet" href="style.css?v=0.9.8">
 </head>
 <body>
-<div class="shell" id="shell" data-menu="aberto">
+<div class="shell" id="shell">
 
-  <nav class="nav" aria-label="Menu principal">
-    <div class="nav-topo">
-      <img class="logo" src="assets/vitra-logo-transparente.png" alt="Vitra">
-      <button type="button" class="nav-botao" id="menu-botao" aria-expanded="true" aria-controls="menu-lista" aria-label="Fechar menu" title="Fechar menu">
-        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-panel-left-close"></use></svg>
-      </button>
+  <!-- ========== Barra superior (60px) ========== -->
+  <header class="topbar">
+    <div class="topbar-esq">
+      <a class="brand" href="#/dashboard" aria-label="Vitra | Ir para Dashboard">
+        <img class="logo" src="assets/vitra-logo-transparente.png" alt="Vitra">
+      </a>
+      <span class="topbar-div" aria-hidden="true"></span>
+      <nav class="topbar-nav" aria-label="Menu principal">
+        <a class="nav-btn" href="#/dashboard" data-tela="dashboard" aria-label="Dashboard" title="Dashboard">
+          <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-layout-dashboard"></use></svg>
+        </a>
+        <a class="nav-btn" href="#/nova" data-tela="nova" aria-label="Nova análise" title="Nova análise">
+          <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-radar"></use></svg>
+        </a>
+        <a class="nav-btn" href="#/analisados" data-tela="analisados" aria-label="Analisados" title="Analisados">
+          <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-history"></use></svg>
+        </a>
+        <a class="nav-btn" href="#/dicas" data-tela="dicas" aria-label="Dicas" title="Dicas">
+          <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-lightbulb"></use></svg>
+        </a>
+      </nav>
     </div>
-    <ul class="nav-lista" id="menu-lista">
-      <li class="nav-ind" aria-hidden="true"></li>
-      <li><a class="nav-item" href="#/dashboard" data-tela="dashboard" title="Dashboard"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-layout-dashboard"></use></svg><span class="nav-txt">Dashboard</span></a></li>
-      <li><a class="nav-item" href="#/nova" data-tela="nova" title="Nova análise"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-radar"></use></svg><span class="nav-txt">Nova análise</span></a></li>
-      <li><a class="nav-item" href="#/analisados" data-tela="analisados" title="Analisados"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-history"></use></svg><span class="nav-txt">Analisados</span></a></li>
-      <li><a class="nav-item" href="#/dicas" data-tela="dicas" title="Dicas"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-lightbulb"></use></svg><span class="nav-txt">Dicas</span></a></li>
-      <li><a class="nav-item" href="#/config" data-tela="config" title="Configuração"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-settings"></use></svg><span class="nav-txt">Configuração</span></a></li>
-    </ul>
-    <p class="nav-pe nav-txt" id="nav-modo"></p>
-  </nav>
+    <div class="topbar-dir">
+      <span class="topbar-ver" id="nav-modo"></span>
+      <a class="nav-btn" href="#/config" data-tela="config" aria-label="Configuração" title="Configuração">
+        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-settings"></use></svg>
+      </a>
+    </div>
+  </header>
 
   <div class="conteudo" id="conteudo">
 
-    <!-- ========== Dashboard ========== -->
+    <!-- ========== 1. Dashboard ========== -->
     <section class="tela" id="tela-dashboard" data-tela="dashboard" aria-labelledby="h-dashboard" hidden>
-      <header class="top">
-        <div>
-          <h1 id="h-dashboard" tabindex="-1">Dashboard</h1>
-          <div class="sub" id="dash-sub">Carregando o histórico…</div>
-        </div>
-        <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-arrow-right"></use></svg></a>
-      </header>
-
-      <section class="vazio" id="dash-vazio" hidden>
-        <h2>Nenhuma análise ainda</h2>
-        <p>Cada CSV que você classificar entra no histórico. O dashboard soma todos: arquivos, empresas, nota média e bons leads.</p>
-        <p>Comece por uma nova análise. Sem um CSV agora? Use os dados de exemplo: são 30 empresas inventadas (não são reais), criadas só para testar as ferramentas do Vitra.</p>
-        <a class="btn btn-sec" href="#/nova">Fazer a primeira análise</a>
-      </section>
-
-      <div class="dash" id="dash-dados" hidden>
-        <div class="aviso info dash-aviso aviso-dispensavel" id="aviso-dash">
-          <span><b>AVISO</b> Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises feitas por IA podem cometer erros e não substituem a sua revisão comercial.</span>
-          <button type="button" class="aviso-fechar" data-fechar-aviso="ia" aria-label="Fechar aviso" title="Fechar aviso">
-            <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-x"></use></svg>
-          </button>
-        </div>
-        <div class="kpis" id="kpis"></div>
-        <div class="dash-grade">
-          <section class="painel" aria-labelledby="t-dist">
-            <h2 class="eyebrow" id="t-dist">Empresas por veredito</h2>
-            <div class="barras" id="dist"></div>
-          </section>
-          <section class="painel" aria-labelledby="t-modos">
-            <h2 class="eyebrow" id="t-modos">Como foram analisadas</h2>
-            <div class="barras" id="modos"></div>
-          </section>
-        </div>
-        <section class="painel" aria-labelledby="t-ultimas">
-          <div class="painel-topo">
-            <h2 class="eyebrow" id="t-ultimas">Últimas análises</h2>
-            <a class="lnk" href="#/analisados">Ver todas</a>
+      <div class="pagina">
+        <header class="page-head">
+          <div>
+            <h1 id="h-dashboard" tabindex="-1">Dashboard</h1>
+            <p class="sub" id="dash-sub">Carregando o histórico…</p>
           </div>
-          <div class="tbl-wrap"><table class="tbl-hist"><caption class="so-leitor">Últimas análises. Selecione uma para abrir o ranking.</caption><thead><tr class="cab-hist"></tr></thead><tbody id="ultimas"></tbody></table></div>
+          <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
+        </header>
+
+        <section class="vazio-card" id="dash-vazio" hidden>
+          <h2>Nenhuma análise ainda</h2>
+          <p>Cada CSV que você classificar entra no histórico. O dashboard soma todos: arquivos, empresas, nota média e bons leads.</p>
+          <p>Sem um CSV agora? Use os dados de exemplo em Nova análise: são 30 empresas inventadas (não são reais), criadas só para testar as ferramentas do Vitra.</p>
+          <a class="btn btn-pri" href="#/nova">Fazer a primeira análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
         </section>
+
+        <div class="dash-stack" id="dash-dados" hidden>
+          <div class="aviso info aviso-dispensavel" id="aviso-dash">
+            <span><b>AVISO</b> Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises feitas por IA podem cometer erros e não substituem a sua revisão comercial.</span>
+            <button type="button" class="aviso-fechar" data-fechar-aviso="ia" aria-label="Fechar aviso" title="Fechar aviso">
+              <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-x"></use></svg>
+            </button>
+          </div>
+
+          <div class="kpis" id="kpis"></div>
+
+          <div class="dash-grade">
+            <section class="painel" aria-labelledby="t-dist">
+              <h2 class="eyebrow" id="t-dist">Empresas por veredito</h2>
+              <div class="barras" id="dist"></div>
+            </section>
+            <section class="painel" aria-labelledby="t-modos">
+              <h2 class="eyebrow" id="t-modos">Análises por modo</h2>
+              <div class="barras" id="modos"></div>
+            </section>
+          </div>
+
+          <section class="painel painel-tbl" aria-labelledby="t-ultimas">
+            <div class="painel-topo">
+              <h2 class="eyebrow" id="t-ultimas">Últimas análises</h2>
+              <a class="lnk-seta" href="#/analisados">Ver todas <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
+            </div>
+            <div class="tbl-wrap">
+              <table class="tbl-hist">
+                <caption class="so-leitor">Últimas análises. Selecione uma para abrir o ranking.</caption>
+                <thead><tr class="cab-hist"></tr></thead>
+                <tbody id="ultimas"></tbody>
+              </table>
+            </div>
+          </section>
+
+          <div class="banner-comparar" id="dash-comparar" hidden></div>
+        </div>
       </div>
     </section>
 
-    <!-- ========== Nova análise ========== -->
-    <section class="tela" id="tela-nova" data-tela="nova" aria-labelledby="titulo" hidden>
-      <div class="app" id="nova-app">
-        <aside class="side" id="painel-etapas" aria-label="Etapas da classificação">
-          <ol class="steps" id="etapas">
-            <li class="stp" data-etapa="1"><span class="c" aria-hidden="true">1</span><div><b>Enviar CSV</b><small></small></div></li>
-            <li class="stp" data-etapa="2"><span class="c" aria-hidden="true">2</span><div><b>Modo e chave</b><small></small> <a class="lnk" href="#/config">Alterar</a></div></li>
-            <li class="stp" data-etapa="3"><span class="c" aria-hidden="true">3</span><div><b>Classificar</b><small></small></div></li>
-            <li class="stp" data-etapa="4"><span class="c" aria-hidden="true">4</span><div><b>Revisar e baixar</b><small></small></div></li>
-          </ol>
-
-          <section class="card" aria-labelledby="t-arquivo">
-            <h2 class="eyebrow" id="t-arquivo">1 · Arquivo</h2>
-            <div class="drop" id="drop">
-              <p>Arraste aqui o CSV do Prospecta.</p>
-              <div class="drop-acoes">
-                <input type="file" id="arquivo" accept=".csv,text/csv" class="so-leitor">
-                <label class="btn btn-sec" for="arquivo"><svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-upload"></use></svg>Escolher arquivo</label>
-                <button type="button" class="btn btn-ter" id="exemplo">Usar dados de exemplo</button>
-              </div>
-            </div>
-            <div id="resumo-arquivo" hidden>
-              <div class="file"><div class="ic-csv" aria-hidden="true">CSV</div><div><b id="arq-nome"></b><small id="arq-conta"></small></div></div>
-              <div class="cols" id="arq-colunas"></div>
-              <p class="cols-note">Riscadas: não saem do seu computador. Com "sim/não": a LLM só sabe se o canal existe.</p>
-              <div class="aviso cuidado" id="aviso-exemplo-arq" hidden></div>
-            </div>
-          </section>
-
-          <section class="run" aria-labelledby="t-classificar">
-            <h2 class="eyebrow" id="t-classificar">3 · Classificar</h2>
-            <div class="prog-l"><span id="prog-rotulo"></span><span id="prog-conta"></span></div>
-            <progress id="prog" value="0" max="1" aria-labelledby="t-classificar"></progress>
-            <div class="aviso cuidado" id="aviso-espera" hidden></div>
-            <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
-            <p class="nota" id="nota-tempo" hidden></p>
-            <div class="aviso info" id="aviso-sem-chave" hidden></div>
-            <button type="button" class="btn btn-cancelar" id="cancelar-classificacao" hidden>Cancelar Classificação</button>
-            <button type="button" class="btn btn-pri" id="classificar" disabled>Classificar <span class="kbd" aria-hidden="true">Ctrl ↵</span></button>
-          </section>
-        </aside>
-
-        <div class="divisor" data-divisor="side" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de etapas" aria-controls="painel-etapas" aria-valuemin="210" aria-valuemax="520" aria-valuenow="296" tabindex="0" title="Arraste para redimensionar · duplo clique restaura"></div>
-
-        <main class="main">
-          <div class="top">
-            <div>
-              <h1 id="titulo" tabindex="-1">Nova análise</h1>
-              <div class="sub" id="sub">Envie um CSV para começar.</div>
-            </div>
-            <button type="button" class="btn btn-pri" id="baixar" hidden>Baixar CSV ranqueado</button>
+    <!-- ========== 2. Analisados · Lista ========== -->
+    <section class="tela" id="tela-analisados" data-tela="analisados" aria-labelledby="h-analisados" hidden>
+      <div class="pagina">
+        <header class="page-head">
+          <div>
+            <h1 id="h-analisados" tabindex="-1">Analisados</h1>
+            <p class="sub" id="hist-sub">Carregando o histórico…</p>
           </div>
+          <a class="btn btn-pri" href="#/nova">Nova análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
+        </header>
 
-          <section class="vazio" id="vazio">
-            <h2>Comece pelo arquivo</h2>
-            <p>Envie o CSV que o Prospecta exporta: 21 colunas, separadas por ponto e vírgula.</p>
-            <p>O Vitra remove telefone, e-mail e links antes de classificar. O ranking sai com um veredito e um motivo para cada lead.</p>
-            <p>Sem um CSV agora? Use os dados de exemplo: são 30 empresas inventadas (não são reais), criadas só para testar as ferramentas do Vitra.</p>
-          </section>
+        <section class="vazio-card" id="hist-vazio" hidden>
+          <h2>O histórico está vazio</h2>
+          <p>Cada CSV classificado aparece aqui, com a data, o modo e os números. Selecione uma análise para abrir o ranking.</p>
+          <a class="btn btn-pri" href="#/nova">Fazer uma análise <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
+        </section>
 
-          <div id="resultado" hidden>
-            <div class="metrics" id="metricas"></div>
-            <div class="aviso info aviso-escopo aviso-dispensavel" id="aviso-escopo"></div>
-            <div class="aviso cuidado aviso-escopo" id="aviso-exemplo" hidden></div>
-            <div class="bar" id="filtros">
-              <div class="filtro-wrap" id="filtro-wrap">
-                <button type="button" class="btn-filtrar" id="btn-filtrar" aria-expanded="false" aria-controls="filtros-painel" aria-haspopup="dialog">
-                  <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-filter"></use></svg>
-                  <span>Filtrar</span>
-                  <span class="filtro-badge" id="filtro-badge" hidden>0</span>
-                  <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-chevron-down"></use></svg>
-                </button>
-                <div class="filtros-painel" id="filtros-painel" role="dialog" aria-label="Filtrar leads" hidden>
-                  <div class="filtros-topo">
-                    <strong>Filtros</strong>
-                    <span class="filtros-ativos" id="filtros-ativos">0 ativos</span>
+        <div class="bar-filtros-hist" id="hist-filtros" hidden>
+          <div class="bar-esq">
+            <label class="busca-wrap">
+              <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-search"></use></svg>
+              <input type="search" id="hist-busca" placeholder="Buscar por arquivo…" autocomplete="off">
+            </label>
+            <div class="pills-grupo" id="hist-modo-pills" role="group" aria-label="Filtrar por modo"></div>
+            <div class="filtro-wrap" id="hist-filtro-wrap">
+              <button type="button" class="btn-filtrar" id="btn-filtrar-data" aria-expanded="false" aria-controls="hist-data-painel" aria-haspopup="dialog">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-calendar"></use></svg>
+                <span id="hist-btn-rotulo">Filtrar por data</span>
+                <span class="filtro-badge" id="hist-filtro-badge" hidden>1</span>
+                <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-chevron-down"></use></svg>
+              </button>
+              <div class="filtros-painel filtros-data-painel" id="hist-data-painel" role="dialog" aria-label="Filtrar análises por data" hidden>
+                <div class="filtros-topo">
+                  <strong>Período</strong>
+                  <span class="filtros-ativos" id="hist-data-resumo">Todo o período</span>
+                </div>
+                <div class="data-grade">
+                  <div class="data-atalhos" id="hist-data-atalhos" role="group" aria-label="Atalhos de período">
+                    <button type="button" class="data-atalho" data-preset="todos" aria-pressed="true">Todo o período</button>
+                    <button type="button" class="data-atalho" data-preset="hoje" aria-pressed="false">Hoje</button>
+                    <button type="button" class="data-atalho" data-preset="7d" aria-pressed="false">Últimos 7 dias</button>
+                    <button type="button" class="data-atalho" data-preset="30d" aria-pressed="false">Últimos 30 dias</button>
+                    <button type="button" class="data-atalho" data-preset="mes_atual" aria-pressed="false">Este mês</button>
+                    <button type="button" class="data-atalho" data-preset="mes_anterior" aria-pressed="false">Mês passado</button>
+                    <button type="button" class="data-atalho" data-preset="ano_atual" aria-pressed="false">Este ano</button>
                   </div>
-                  <div class="filtros-corpo" id="filtros-corpo"></div>
-                  <div class="filtros-pe">
-                    <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-filtros">Limpar filtros</button>
-                    <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-filtros">Aplicar filtros</button>
+                  <div class="data-cal-col">
+                    <div class="data-escopo">
+                      <button type="button" class="chip" id="btn-mes-inteiro">Mês inteiro</button>
+                      <button type="button" class="chip" id="btn-ano-inteiro">Ano inteiro</button>
+                    </div>
+                    <input type="text" id="hist-calendario-input" class="so-leitor" tabindex="-1" aria-label="Selecionar intervalo de datas">
+                    <div class="data-cal-host" id="hist-calendario-host"></div>
                   </div>
                 </div>
+                <div class="filtros-pe">
+                  <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-data">Limpar filtro</button>
+                  <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-data">Aplicar filtro</button>
+                </div>
               </div>
-              <span class="bar-resumo" id="bar-resumo"></span>
             </div>
+          </div>
+          <span class="bar-resumo" id="hist-resumo"></span>
+        </div>
+
+        <section class="painel painel-tbl" id="hist-tabela" hidden>
+          <div class="tbl-wrap">
+            <table class="tbl-hist">
+              <caption class="so-leitor">Análises gravadas, da mais nova para a mais antiga. Selecione uma para abrir o ranking.</caption>
+              <thead><tr class="cab-hist"></tr></thead>
+              <tbody id="hist-linhas"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <div class="banner-comparar" id="hist-comparar" hidden></div>
+      </div>
+    </section>
+
+    <!-- ========== 3 & 4. Analisados · Ranking (Normal IA & Rápido Regras) ========== -->
+    <section class="tela" id="tela-ranking" data-tela="ranking" aria-labelledby="titulo" hidden>
+      <div class="rank-shell" id="rank-shell">
+        <main class="rank-main">
+          <header class="rank-head">
+            <div class="rank-head-esq">
+              <a class="migalha" href="#/analisados">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-left"></use></svg>
+                Analisados
+              </a>
+              <h1 id="titulo" tabindex="-1">Leads classificados</h1>
+              <p class="sub" id="sub"></p>
+            </div>
+            <div class="rank-head-acoes">
+              <button type="button" class="btn btn-sec" id="btn-detalhes-analise">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-info"></use></svg>
+                Detalhes da análise
+              </button>
+              <button type="button" class="btn btn-pri" id="baixar">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-download"></use></svg>
+                Baixar CSV ranqueado
+              </button>
+            </div>
+          </header>
+
+          <div class="rank-kpis" id="metricas"></div>
+          <div class="aviso cuidado rank-aviso" id="aviso-exemplo" hidden></div>
+
+          <div class="rank-bar" id="filtros">
+            <div class="rank-bar-esq">
+              <label class="busca-wrap">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-search"></use></svg>
+                <input type="search" id="rank-busca" placeholder="Buscar lead ou bairro…" autocomplete="off">
+              </label>
+              <div class="pills-grupo" id="rank-chips-rapidos" role="group" aria-label="Filtros rápidos"></div>
+            </div>
+            <div class="filtro-wrap" id="filtro-wrap">
+              <button type="button" class="btn-filtrar" id="btn-filtrar" aria-expanded="false" aria-controls="filtros-painel" aria-haspopup="dialog">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-filter"></use></svg>
+                <span>Filtrar</span>
+                <span class="filtro-badge" id="filtro-badge" hidden>0</span>
+                <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-chevron-down"></use></svg>
+              </button>
+              <div class="filtros-painel filtros-dir" id="filtros-painel" role="dialog" aria-label="Filtrar leads" hidden>
+                <div class="filtros-topo">
+                  <strong>Filtros</strong>
+                  <span class="filtros-ativos" id="filtros-ativos">0 ativos</span>
+                </div>
+                <div class="filtros-corpo" id="filtros-corpo"></div>
+                <div class="filtros-pe">
+                  <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-filtros">Limpar filtros</button>
+                  <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-filtros">Aplicar filtros</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="rank-tbl-card" id="resultado">
             <div class="tbl-wrap">
               <table>
-                <caption class="so-leitor">Leads ranqueados. Selecione um lead para ver o motivo.</caption>
+                <caption class="so-leitor">Leads ranqueados. Selecione um lead para ver os detalhes.</caption>
                 <thead><tr id="cabecalho"></tr></thead>
                 <tbody id="linhas"></tbody>
               </table>
             </div>
+            <div class="rank-rodape">
+              <span id="bar-resumo"></span>
+              <span class="rank-dica-scroll" id="rank-dica-scroll">Role a tabela ou use ↑ ↓</span>
+            </div>
           </div>
         </main>
 
-        <div class="divisor" data-divisor="det" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de detalhe" aria-controls="det" aria-valuemin="240" aria-valuemax="680" aria-valuenow="380" tabindex="0" title="Arraste para redimensionar · duplo clique restaura"></div>
+        <div class="divisor" data-divisor="det" role="separator" aria-orientation="vertical" aria-label="Redimensionar painel de detalhe" aria-controls="det" aria-valuemin="300" aria-valuemax="620" aria-valuenow="410" tabindex="0" title="Arraste para redimensionar · duplo clique restaura"></div>
 
         <aside class="det" id="det" aria-label="Detalhe do lead"></aside>
       </div>
     </section>
 
-    <!-- ========== Analisados ========== -->
-    <section class="tela" id="tela-analisados" data-tela="analisados" aria-labelledby="h-analisados" hidden>
-      <header class="top">
-        <div>
-          <h1 id="h-analisados" tabindex="-1">Analisados</h1>
-          <div class="sub" id="hist-sub"></div>
-        </div>
-      </header>
-      <section class="vazio" id="hist-vazio" hidden>
-        <h2>O histórico está vazio</h2>
-        <p>Cada CSV classificado aparece aqui, com a data, o modo e os números. Selecione uma análise para abrir o ranking de novo.</p>
-        <a class="btn btn-sec" href="#/nova">Fazer uma análise</a>
-      </section>
-      <div class="bar bar-hist" id="hist-filtros" hidden>
-        <div class="filtro-wrap" id="hist-filtro-wrap">
-          <button type="button" class="btn-filtrar" id="btn-filtrar-data" aria-expanded="false" aria-controls="hist-data-painel" aria-haspopup="dialog">
-            <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-calendar"></use></svg>
-            <span id="hist-btn-rotulo">Filtrar por data</span>
-            <span class="filtro-badge" id="hist-filtro-badge" hidden>1</span>
-            <svg class="ic filtro-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.5#i-chevron-down"></use></svg>
-          </button>
-          <div class="filtros-painel filtros-data-painel" id="hist-data-painel" role="dialog" aria-label="Filtrar análises por data" hidden>
-            <div class="filtros-topo">
-              <strong>Período</strong>
-              <span class="filtros-ativos" id="hist-data-resumo">Todo o período</span>
-            </div>
-            <div class="data-grade">
-              <div class="data-atalhos" id="hist-data-atalhos" role="group" aria-label="Atalhos de período">
-                <button type="button" class="data-atalho" data-preset="todos" aria-pressed="true">Todo o período</button>
-                <button type="button" class="data-atalho" data-preset="hoje" aria-pressed="false">Hoje</button>
-                <button type="button" class="data-atalho" data-preset="7d" aria-pressed="false">Últimos 7 dias</button>
-                <button type="button" class="data-atalho" data-preset="30d" aria-pressed="false">Últimos 30 dias</button>
-                <button type="button" class="data-atalho" data-preset="mes_atual" aria-pressed="false">Este mês</button>
-                <button type="button" class="data-atalho" data-preset="mes_anterior" aria-pressed="false">Mês passado</button>
-                <button type="button" class="data-atalho" data-preset="ano_atual" aria-pressed="false">Este ano</button>
+    <!-- ========== 5 a 9. Nova análise (Assistente 4 Etapas) ========== -->
+    <section class="tela" id="tela-nova" data-tela="nova" aria-labelledby="h-nova" hidden>
+      <div class="wiz-shell">
+        <aside class="wiz-rail" aria-label="Etapas da análise">
+          <div>
+            <p class="eyebrow">Etapas</p>
+            <ol class="wiz-steps" id="etapas">
+              <li class="stp" data-etapa="1">
+                <button type="button" class="stp-btn" data-ir-etapa="1">
+                  <span class="c" aria-hidden="true">1</span>
+                  <span class="stp-txt"><b>Enviar CSV</b><small>nenhum arquivo</small></span>
+                </button>
+              </li>
+              <li class="stp-con" aria-hidden="true"></li>
+              <li class="stp" data-etapa="2">
+                <button type="button" class="stp-btn" data-ir-etapa="2">
+                  <span class="c" aria-hidden="true">2</span>
+                  <span class="stp-txt"><b>Modo e chave</b><small></small></span>
+                </button>
+              </li>
+              <li class="stp-con" aria-hidden="true"></li>
+              <li class="stp" data-etapa="3">
+                <button type="button" class="stp-btn" data-ir-etapa="3" disabled>
+                  <span class="c" aria-hidden="true">3</span>
+                  <span class="stp-txt"><b>Classificar</b><small>aguardando o arquivo</small></span>
+                </button>
+              </li>
+              <li class="stp-con" aria-hidden="true"></li>
+              <li class="stp" data-etapa="4">
+                <button type="button" class="stp-btn" data-ir-etapa="4" disabled>
+                  <span class="c" aria-hidden="true">4</span>
+                  <span class="stp-txt"><b>Revisar e baixar</b><small>ranking pronto</small></span>
+                </button>
+              </li>
+            </ol>
+          </div>
+
+          <div class="formato-card">
+            <p class="eyebrow">Formato aceito</p>
+            <p>.csv com separador ponto e vírgula (;)</p>
+            <p>Codificação UTF-8, nota com vírgula</p>
+            <p>Coluna Categoria indica o nicho</p>
+            <a class="lnk-seta" href="#/dicas">Ver dicas <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></a>
+          </div>
+        </aside>
+
+        <main class="wiz-body">
+          <input type="file" id="arquivo" accept=".csv,text/csv" class="so-leitor">
+
+          <!-- Etapa 1: Enviar CSV -->
+          <div class="wiz-step" id="wiz-etapa-1">
+            <header class="wiz-head">
+              <h1 id="h-nova" tabindex="-1">Nova análise</h1>
+              <p class="sub">Envie o CSV exportado do Prospecta para classificar as empresas</p>
+            </header>
+
+            <div class="drop-grande" id="drop" tabindex="0" role="button" aria-label="Arraste o CSV do Prospecta aqui ou clique para escolher o arquivo">
+              <span class="drop-ic-wrap" aria-hidden="true">
+                <svg class="ic"><use href="assets/icones.svg?v=0.9.8#i-upload"></use></svg>
+              </span>
+              <h2>Arraste o CSV do Prospecta aqui</h2>
+              <p>ou clique em qualquer lugar desta área para escolher o arquivo</p>
+              <label class="btn btn-pri" for="arquivo">
+                <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-upload"></use></svg>
+                Escolher arquivo
+              </label>
+              <div class="drop-tags" aria-hidden="true">
+                <span>.csv</span><span>separador ;</span><span>UTF-8</span><span>nota com vírgula</span>
               </div>
-              <div class="data-cal-col">
-                <div class="data-escopo">
-                  <button type="button" class="chip" id="btn-mes-inteiro">Mês inteiro</button>
-                  <button type="button" class="chip" id="btn-ano-inteiro">Ano inteiro</button>
+            </div>
+
+            <div class="aviso atencao" id="aviso-erro-etapa1" role="alert" hidden></div>
+
+            <div class="wiz-atalhos">
+              <div class="atalho-card">
+                <span class="atalho-ic" aria-hidden="true"><svg class="ic"><use href="assets/icones.svg?v=0.9.8#i-flask-conical"></use></svg></span>
+                <div class="atalho-txt">
+                  <b>Sem arquivo à mão?</b>
+                  <small>Teste com 30 empresas fictícias (leads_ficticios.csv)</small>
                 </div>
-                <input type="text" id="hist-calendario-input" class="so-leitor" tabindex="-1" aria-label="Selecionar intervalo de datas">
-                <div class="data-cal-host" id="hist-calendario-host"></div>
+                <button type="button" class="btn btn-sec" id="exemplo">Usar dados de exemplo</button>
               </div>
-            </div>
-            <div class="filtros-pe">
-              <button type="button" class="btn btn-ter btn-limpar" id="btn-limpar-data">Limpar filtro</button>
-              <button type="button" class="btn btn-pri btn-aplicar" id="btn-aplicar-data">Aplicar filtro</button>
+              <div class="atalho-card" id="wiz-ultima-card" hidden>
+                <span class="atalho-ic" aria-hidden="true"><svg class="ic"><use href="assets/icones.svg?v=0.9.8#i-history"></use></svg></span>
+                <div class="atalho-txt">
+                  <b id="wiz-ultima-titulo">Última análise</b>
+                  <small id="wiz-ultima-sub"></small>
+                </div>
+                <button type="button" class="btn btn-sec" id="wiz-abrir-ultima">Abrir ranking <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg></button>
+              </div>
             </div>
           </div>
-        </div>
-        <span class="bar-resumo" id="hist-resumo"></span>
-      </div>
-      <div class="tbl-wrap" id="hist-tabela" hidden>
-        <table class="tbl-hist">
-          <caption class="so-leitor">Análises gravadas, da mais nova para a mais antiga. Selecione uma para abrir o ranking.</caption>
-          <thead><tr class="cab-hist"></tr></thead>
-          <tbody id="hist-linhas"></tbody>
-        </table>
+
+          <!-- Etapa 2 & 2b: Modo e chave -->
+          <div class="wiz-step" id="wiz-etapa-2" hidden>
+            <header class="wiz-head">
+              <h1 id="h-etapa2" tabindex="-1">Modo e chave</h1>
+              <p class="sub" id="etapa2-sub">Escolha como classificar as empresas e confira o que será enviado à IA</p>
+            </header>
+
+            <div class="etapa2-grid">
+              <div class="etapa2-esq">
+                <div class="arq-barra">
+                  <span class="arq-ic" aria-hidden="true"><svg class="ic"><use href="assets/icones.svg?v=0.9.8#i-file-text"></use></svg></span>
+                  <div class="arq-meta">
+                    <b id="arq-nome"></b>
+                    <small id="arq-conta"></small>
+                  </div>
+                  <label class="btn btn-sec btn-sm" for="arquivo">
+                    <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-upload"></use></svg>
+                    Trocar arquivo
+                  </label>
+                </div>
+
+                <div>
+                  <p class="eyebrow">Modo de análise</p>
+                  <div class="modos-grid" id="wiz-modos" role="radiogroup" aria-label="Modo de análise"></div>
+                </div>
+
+                <div class="etapa2-controles">
+                  <div class="chave-faixa" id="chave-faixa">
+                    <span class="chave-faixa-esq">
+                      <svg class="ic" id="chave-faixa-ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-check"></use></svg>
+                      <span id="chave-faixa-txt">Chave do arquivo .env detectada</span>
+                    </span>
+                    <button type="button" class="chave-faixa-btn" id="btn-alterar-chave">Alterar</button>
+                  </div>
+                  <button type="button" class="avancado-btn" id="btn-avancado" aria-expanded="false" aria-controls="painel-avancado">
+                    <span class="avancado-btn-esq">
+                      <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-sliders-horizontal"></use></svg>
+                      <span id="avancado-resumo">Avançado · prompt v4 · temperatura 0 · cache ligado</span>
+                    </span>
+                    <svg class="ic avancado-seta" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-chevron-down"></use></svg>
+                  </button>
+                </div>
+
+                <div class="chave-inline" id="chave-inline-box" hidden>
+                  <label for="chave-nova">Chave do Groq (vale só para esta sessão — o servidor não salva)</label>
+                  <div class="chave-inline-row">
+                    <input type="password" id="chave-nova" placeholder="Cole sua chave gsk_…" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn btn-sec btn-sm" id="btn-fechar-chave">Concluir</button>
+                  </div>
+                  <small>Cada usuário usa a própria chave gratuita. <a class="lnk" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave no Groq</a></small>
+                </div>
+
+                <!-- 2b: Painel Avançado -->
+                <div class="painel-avancado" id="painel-avancado" hidden>
+                  <div class="adv-grid">
+                    <div class="adv-col">
+                      <p class="eyebrow">IA · Modo Normal</p>
+                      <p class="adv-desc">Como a IA escreve o diagnóstico de cada lead.</p>
+                      <div class="adv-field">
+                        <label for="adv-modelo">Modelo</label>
+                        <select id="adv-modelo" disabled></select>
+                      </div>
+                      <div class="adv-field">
+                        <label for="adv-prompt">Versão do prompt</label>
+                        <select id="adv-prompt"></select>
+                      </div>
+                      <div class="adv-field">
+                        <div class="adv-slider-topo">
+                          <label for="adv-temp">Temperatura</label>
+                          <span id="adv-temp-nota">respostas mais consistentes</span>
+                        </div>
+                        <div class="adv-slider-row">
+                          <strong id="adv-temp-val">0</strong>
+                          <input type="range" id="adv-temp" min="0" max="1" step="0.1" value="0">
+                        </div>
+                        <div class="adv-slider-escala"><span>0</span><span>1</span></div>
+                      </div>
+                    </div>
+
+                    <div class="adv-col adv-col-breve">
+                      <div class="adv-col-topo">
+                        <p class="eyebrow">PageSpeed · Normal</p>
+                        <span class="modo-tag breve">Em breve</span>
+                      </div>
+                      <p class="adv-desc">Mede o site de cada lead e entrega as métricas à IA (próxima etapa da v1.0.0).</p>
+                      <div class="adv-toggle-row disabled">
+                        <span class="switch" aria-hidden="true"></span>
+                        <span><b>Analisar o site de cada lead</b><small id="adv-ps-info">Só leads com site próprio.</small></span>
+                      </div>
+                      <div class="adv-field">
+                        <label>Dispositivo</label>
+                        <div class="adv-seg">
+                          <button type="button" class="ativo" disabled>Celular</button>
+                          <button type="button" disabled>Computador</button>
+                        </div>
+                      </div>
+                      <div class="adv-field">
+                        <label>Categorias</label>
+                        <div class="adv-tags">
+                          <span class="ativo">✓ Desempenho</span>
+                          <span class="ativo">✓ SEO</span>
+                          <span>Acessibilidade</span>
+                          <span>Boas práticas</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div class="adv-col">
+                      <p class="eyebrow">Cache</p>
+                      <p class="adv-desc">Evita pedidos repetidos à API.</p>
+                      <label class="adv-toggle-row">
+                        <input type="checkbox" id="adv-cache" checked>
+                        <span class="switch" aria-hidden="true"></span>
+                        <span><b>Reaproveitar análises anteriores</b><small>Leads iguais, com o mesmo prompt e modelo, vêm do cache sem gastar pedido.</small></span>
+                      </label>
+                      <button type="button" class="btn btn-sec btn-sm adv-btn-full" id="btn-limpar-cache">
+                        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-trash-2"></use></svg>
+                        Limpar cache desta análise
+                      </button>
+                      <p class="adv-feedback" id="adv-cache-msg" hidden></p>
+                      <p class="adv-nota-box">Cada resposta válida fica salva localmente na pasta cache/ da sua máquina.</p>
+                    </div>
+                  </div>
+                  <div class="adv-foot">
+                    <button type="button" class="btn btn-sec btn-sm" id="btn-restaurar-avancado">
+                      <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-rotate-ccw"></use></svg>
+                      Restaurar padrões
+                    </button>
+                    <span>Valem só para esta análise. O modo Rápido não usa IA nem PageSpeed.</span>
+                  </div>
+                </div>
+
+                <div class="aviso atencao" id="aviso-erro" role="alert" hidden></div>
+                <div class="aviso info" id="aviso-sem-chave" hidden></div>
+
+                <div class="resumo-acao">
+                  <div class="resumo-itens">
+                    <div><span>LEADS</span><strong id="res-leads">0</strong></div>
+                    <div><span>CAMPOS POR LEAD</span><strong id="res-campos">17</strong></div>
+                    <div><span>CUSTO</span><strong id="res-custo">Grátis</strong></div>
+                    <div><span>TEMPO</span><strong id="res-tempo">—</strong></div>
+                  </div>
+                  <button type="button" class="btn btn-pri" id="classificar" disabled>
+                    <span id="classificar-txt">Classificar</span>
+                    <span class="kbd" aria-hidden="true">Ctrl ↵</span>
+                  </button>
+                </div>
+              </div>
+
+              <aside class="etapa2-aside">
+                <section class="painel">
+                  <p class="eyebrow ic-eyebrow">
+                    <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-eye"></use></svg>
+                    O que a IA recebe
+                  </p>
+                  <p class="big-stat"><strong id="wiz-campos-qtd">17</strong> <span>campos por lead</span></p>
+                  <p class="aside-desc">Só sinais derivados da planilha, sem dados de contato.</p>
+                  <div class="cols" id="wiz-campos-ia"></div>
+
+                  <div class="nunca-bloco">
+                    <p class="eyebrow ic-eyebrow verde">
+                      <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-shield-check"></use></svg>
+                      Nunca vão para a IA
+                    </p>
+                    <div class="cols">
+                      <span>nome da empresa</span><span>telefone</span><span>e-mail</span><span>whatsapp</span>
+                    </div>
+                    <p class="aside-desc">Continuam no CSV exportado, mas não saem da sua máquina.</p>
+                  </div>
+                </section>
+
+                <div class="aviso cuidado" id="wiz-avisos-dados" hidden></div>
+                <div class="aviso cuidado" id="aviso-exemplo-arq" hidden></div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- Etapa 3: Classificando -->
+          <div class="wiz-step" id="wiz-etapa-3" hidden>
+            <header class="wiz-head">
+              <h1 id="h-etapa3" tabindex="-1">Classificando</h1>
+              <p class="sub">Leads já classificados ficam no cache se você pausar ou cancelar</p>
+            </header>
+
+            <div class="etapa3-grid">
+              <div class="etapa3-esq">
+                <section class="painel prog-card">
+                  <div class="prog-topo">
+                    <div class="prog-num">
+                      <strong id="prog-feitos">0</strong>
+                      <span id="prog-total-txt">de 0 leads</span>
+                    </div>
+                    <span class="prog-pct" id="prog-pct">0%</span>
+                  </div>
+                  <progress id="prog" value="0" max="1" aria-labelledby="h-etapa3"></progress>
+                  <div class="prog-stats">
+                    <div><span>DO CACHE</span><strong id="prog-cache">0</strong></div>
+                    <div><span>PEDIDOS NOVOS À API</span><strong id="prog-novos">0</strong></div>
+                    <div><span>VELOCIDADE</span><strong id="prog-vel">—</strong></div>
+                    <div><span>FALTAM</span><strong id="prog-faltam">—</strong></div>
+                  </div>
+                  <div class="aviso cuidado" id="aviso-espera" hidden></div>
+                  <div class="prog-acoes">
+                    <button type="button" class="btn btn-sec" id="pausar-classificacao">
+                      <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-pause"></use></svg>
+                      <span>Pausar</span>
+                    </button>
+                    <button type="button" class="btn btn-sec" id="cancelar-classificacao">
+                      <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-x"></use></svg>
+                      Cancelar
+                    </button>
+                  </div>
+                </section>
+
+                <section class="painel">
+                  <div class="painel-topo">
+                    <p class="eyebrow ao-vivo"><span class="ponto-vivo" aria-hidden="true"></span> Últimos classificados</p>
+                    <span class="ao-vivo-sub">atualiza ao vivo</span>
+                  </div>
+                  <ul class="ultimos-lista" id="ultimos-classificados"></ul>
+                </section>
+              </div>
+
+              <aside class="etapa3-aside">
+                <section class="painel">
+                  <p class="eyebrow">Resultado parcial</p>
+                  <div class="parcial-barras" id="parcial-barras"></div>
+                </section>
+                <div class="aviso cuidado">
+                  <p class="aviso-titulo">
+                    <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-clock"></use></svg>
+                    Pausas curtas são normais
+                  </p>
+                  <p id="nota-limites-etapa3">A chave gratuita aceita 1.000 pedidos por dia e 8.000 tokens por minuto. Cerca de 90 a 100 leads novos levam de 12 a 14 minutos.</p>
+                </div>
+              </aside>
+            </div>
+          </div>
+
+          <!-- Etapa 4: Revisar e baixar (Análise concluída) -->
+          <div class="wiz-step" id="wiz-etapa-4" hidden>
+            <header class="wiz-head">
+              <h1 id="h-etapa4" tabindex="-1">Análise concluída</h1>
+              <p class="sub" id="concl-sub"></p>
+            </header>
+
+            <section class="painel concl-card">
+              <div class="concl-topo">
+                <span class="concl-check" aria-hidden="true">
+                  <svg class="ic"><use href="assets/icones.svg?v=0.9.8#i-check"></use></svg>
+                </span>
+                <div>
+                  <h2 id="concl-titulo"></h2>
+                  <p class="sub" id="concl-subtitulo"></p>
+                </div>
+              </div>
+              <div class="concl-kpis" id="concl-kpis"></div>
+              <div class="concl-acoes">
+                <button type="button" class="btn btn-pri" id="btn-abrir-ranking">
+                  Abrir ranking
+                  <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-arrow-right"></use></svg>
+                </button>
+                <button type="button" class="btn btn-sec" id="btn-baixar-concl">
+                  <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-download"></use></svg>
+                  Baixar CSV ranqueado
+                </button>
+                <button type="button" class="btn btn-ter" id="btn-analisar-outro">Analisar outro arquivo</button>
+              </div>
+            </section>
+
+            <section class="painel">
+              <div class="painel-topo">
+                <p class="eyebrow">Prévia do ranking · Top 3</p>
+                <button type="button" class="lnk" id="btn-ver-todos-concl">Ver todos</button>
+              </div>
+              <ul class="top3-lista" id="concl-top3"></ul>
+            </section>
+          </div>
+        </main>
       </div>
     </section>
 
     <!-- ========== Dicas ========== -->
     <section class="tela" id="tela-dicas" data-tela="dicas" aria-labelledby="h-dicas" hidden>
-      <header class="top">
-        <div>
-          <h1 id="h-dicas" tabindex="-1">Dicas</h1>
-          <div class="sub">Orientações rápidas para conseguir classificações mais assertivas.</div>
+      <div class="pagina">
+        <header class="page-head">
+          <div>
+            <h1 id="h-dicas" tabindex="-1">Dicas</h1>
+            <p class="sub">Orientações rápidas para conseguir classificações mais assertivas.</p>
+          </div>
+        </header>
+        <div class="dicas">
+          <section class="painel" aria-labelledby="dica-nicho">
+            <h2 class="eyebrow" id="dica-nicho">Nicho da empresa</h2>
+            <p>Se a planilha não for exportada do Prospecta, indique o nicho de cada empresa na coluna <code>Categoria</code> (ex.: Clínica odontológica, Oficina mecânica, Padaria) para a IA gerar motivos e abordagens com mais assertividade.</p>
+          </section>
+          <section class="painel" aria-labelledby="dica-csv">
+            <h2 class="eyebrow" id="dica-csv">Formato do arquivo CSV</h2>
+            <p>O Vitra aceita estritamente arquivos <code>.csv</code> com separador ponto e vírgula (<code>;</code>), codificação UTF-8 e nota com vírgula (ex.: <code>4,6</code>). Planilhas <code>.xlsx</code> ou sem as colunas esperadas são recusadas.</p>
+          </section>
+          <section class="painel" aria-labelledby="dica-modos">
+            <h2 class="eyebrow" id="dica-modos">Quando usar Rápido ou Normal</h2>
+            <p>Use o modo <strong>Rápido</strong> (regras offline) para filtrar listas grandes (1.000+ leads) na hora, sem custo e sem chave. Use o modo <strong>Normal</strong> (IA) quando quiser diagnóstico detalhado, pontos de atenção e gancho de abordagem.</p>
+          </section>
+          <section class="painel" aria-labelledby="dica-cache">
+            <h2 class="eyebrow" id="dica-cache">Cache automático</h2>
+            <p>Cada lead já classificado pela IA fica salvo no cache local. Se você pausar ou cancelar uma análise no meio do caminho, os leads já processados não gastam novos pedidos na próxima tentativa.</p>
+          </section>
+          <section class="painel" aria-labelledby="dica-revisao">
+            <h2 class="eyebrow" id="dica-revisao">Revisão comercial</h2>
+            <p>Use o Vitra como ferramenta auxiliar: IAs podem cometer erros. O programa não abre sites, não lê comentários do Google Maps e não identifica franquias. Revise sempre antes de entrar em contato.</p>
+          </section>
+          <section class="painel" aria-labelledby="dica-atalhos">
+            <h2 class="eyebrow" id="dica-atalhos">Atalhos de teclado</h2>
+            <p>Use <code>Ctrl + Enter</code> para classificar, <code>↑</code> e <code>↓</code> para navegar pelos leads, <code>W</code> para abrir o WhatsApp, <code>C</code> para copiar a abordagem e <code>Esc</code> para fechar o detalhe.</p>
+          </section>
         </div>
-      </header>
-      <div class="dicas">
-        <section class="card" aria-labelledby="dica-nicho">
-          <h2 class="eyebrow" id="dica-nicho">Nicho da empresa</h2>
-          <p>Se a planilha não for exportada do Prospecta, indique o nicho de cada empresa na coluna <code>Categoria</code> (ex.: Clínica odontológica, Oficina mecânica, Padaria) para a IA gerar motivos e abordagens com mais assertividade.</p>
-        </section>
-
-        <section class="card" aria-labelledby="dica-csv">
-          <h2 class="eyebrow" id="dica-csv">Formato do arquivo CSV</h2>
-          <p>O Vitra aceita estritamente arquivos <code>.csv</code> com separador ponto e vírgula (<code>;</code>), codificação UTF-8 e nota com vírgula (ex.: <code>4,6</code>). Planilhas <code>.xlsx</code> ou sem as colunas esperadas são recusadas.</p>
-        </section>
-
-        <section class="card" aria-labelledby="dica-modos">
-          <h2 class="eyebrow" id="dica-modos">Quando usar IA ou Regras</h2>
-          <p>Use o modo <strong>Regras</strong> para filtrar listas grandes (acima de 1.000 leads) na hora, offline e sem limite. Use o modo <strong>LLM</strong> quando quiser o diagnóstico detalhado, pontos de atenção e gancho de abordagem.</p>
-        </section>
-
-        <section class="card" aria-labelledby="dica-cache">
-          <h2 class="eyebrow" id="dica-cache">Cache automático</h2>
-          <p>Cada lead já classificado pela IA fica salvo no cache local. Se você cancelar ou pausar uma análise no meio do caminho, os leads já processados não gastam novos pedidos na próxima tentativa.</p>
-        </section>
-
-        <section class="card" aria-labelledby="dica-revisao">
-          <h2 class="eyebrow" id="dica-revisao">Revisão comercial</h2>
-          <p>Use o Vitra como ferramenta auxiliar: IAs podem cometer erros. O programa não abre sites, não lê comentários do Google Maps e não identifica franquias. Revise sempre antes de entrar em contato.</p>
-        </section>
-
-        <section class="card" aria-labelledby="dica-atalhos">
-          <h2 class="eyebrow" id="dica-atalhos">Atalhos e ajuste da tela</h2>
-          <p>Use <code>Ctrl + Enter</code> para classificar, <code>↑</code> e <code>↓</code> para navegar pelos leads e <code>Esc</code> para fechar o detalhe. Na Nova análise, arraste as divisórias das colunas (duplo clique restaura o padrão).</p>
-        </section>
       </div>
     </section>
 
     <!-- ========== Configuração ========== -->
     <section class="tela" id="tela-config" data-tela="config" aria-labelledby="h-config" hidden>
-      <header class="top">
-        <div>
-          <h1 id="h-config" tabindex="-1">Configuração</h1>
-          <div class="sub">Vale para a próxima análise. Nada desta tela é salvo.</div>
-        </div>
-      </header>
-      <div class="config">
-        <section class="card" aria-labelledby="t-modo">
-          <h2 class="eyebrow" id="t-modo">Classificador</h2>
-          <fieldset class="modo">
-            <legend class="so-leitor">Classificador</legend>
-            <label><input type="radio" name="classificador" value="llm" checked><span>LLM</span></label>
-            <label><input type="radio" name="classificador" value="regras"><span>Regras</span></label>
-          </fieldset>
-          <p class="nota" id="nota-modo"></p>
-          <div class="field" id="bloco-chave">
-            <label for="chave">Chave do Groq</label>
-            <input type="password" id="chave" autocomplete="off" spellcheck="false" aria-describedby="nota-chave">
-            <small id="nota-chave">O servidor não salva a chave.</small>
-            <small>Cada usuário usa a própria chave gratuita. <a class="lnk" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave no Groq</a></small>
+      <div class="pagina">
+        <header class="page-head">
+          <div>
+            <h1 id="h-config" tabindex="-1">Configuração</h1>
+            <p class="sub">Vale para a próxima análise. Nada desta tela é salvo.</p>
           </div>
-          <div class="aviso cuidado" id="aviso-limites"></div>
-        </section>
+        </header>
+        <div class="config">
+          <section class="painel" aria-labelledby="t-modo">
+            <h2 class="eyebrow" id="t-modo">Modo de análise</h2>
+            <div class="modo-cards" id="modo-cards" role="radiogroup" aria-labelledby="t-modo"></div>
+            <p class="nota" id="nota-modo"></p>
+            <div class="field" id="bloco-chave">
+              <label for="chave">Chave do Groq</label>
+              <input type="password" id="chave" autocomplete="off" spellcheck="false" aria-describedby="nota-chave">
+              <small id="nota-chave">O servidor não salva a chave.</small>
+              <small>Cada usuário usa a própria chave gratuita. <a class="lnk" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Criar chave no Groq</a></small>
+            </div>
+            <div class="aviso cuidado" id="aviso-limites"></div>
+          </section>
 
-        <section class="card" aria-labelledby="t-sistema">
-          <h2 class="eyebrow" id="t-sistema">O que a LLM recebe</h2>
-          <dl id="sistema"></dl>
-          <div class="cols" id="campos"></div>
-          <p class="nota">Telefone, e-mail, WhatsApp e o nome da empresa nunca vão à LLM.</p>
-        </section>
+          <section class="painel" aria-labelledby="t-sistema">
+            <h2 class="eyebrow" id="t-sistema">O que a LLM recebe</h2>
+            <dl id="sistema"></dl>
+            <div class="cols" id="campos"></div>
+            <p class="nota">Telefone, e-mail, WhatsApp e o nome da empresa nunca vão à LLM.</p>
+          </section>
+        </div>
       </div>
     </section>
 
   </div>
 </div>
 
+<!-- ========== Modal: Detalhes da análise ========== -->
+<div class="modal-backdrop" id="modal-detalhes" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-det-titulo">
+    <div class="modal-topo">
+      <h2 id="modal-det-titulo">Detalhes da análise</h2>
+      <button type="button" class="btn-icon" data-fechar-modal="modal-detalhes" aria-label="Fechar">
+        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-corpo" id="modal-det-corpo"></div>
+  </div>
+</div>
+
+<!-- ========== Modal: Comparar versões ========== -->
+<div class="modal-backdrop" id="modal-comparar" hidden>
+  <div class="modal modal-lg" role="dialog" aria-modal="true" aria-labelledby="modal-cmp-titulo">
+    <div class="modal-topo">
+      <div>
+        <h2 id="modal-cmp-titulo">Comparar análises</h2>
+        <p class="sub" id="modal-cmp-sub"></p>
+      </div>
+      <button type="button" class="btn-icon" data-fechar-modal="modal-comparar" aria-label="Fechar">
+        <svg class="ic" aria-hidden="true"><use href="assets/icones.svg?v=0.9.8#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="modal-corpo" id="modal-cmp-corpo"></div>
+  </div>
+</div>
+
 <p class="so-leitor" role="status" id="status"></p>
-<script src="assets/vendor/flatpickr/flatpickr.min.js?v=0.9.5"></script>
-<script src="assets/vendor/flatpickr/pt.min.js?v=0.9.5"></script>
-<script src="app.js?v=0.9.5"></script>
+<script src="assets/vendor/flatpickr/flatpickr.min.js?v=0.9.8"></script>
+<script src="assets/vendor/flatpickr/pt.min.js?v=0.9.8"></script>
+<script src="app.js?v=0.9.8"></script>
 </body>
 </html>

@@ -54,8 +54,8 @@ def perfil_presenca(site_proprio: bool, rede_social: bool, tem_whatsapp: bool) -
     return "sem_presenca"
 
 
-def carregar_leads(caminho) -> pd.DataFrame:
-    """Lê o CSV do Prospecta e devolve um lead por linha, sem colunas de contato.
+def _ler_csv_bruto(caminho) -> pd.DataFrame:
+    """Lê o CSV do Prospecta como texto, confere as colunas obrigatórias e tira os espaços das pontas.
 
     Raises:
         FileNotFoundError: o arquivo não existe.
@@ -72,8 +72,29 @@ def carregar_leads(caminho) -> pd.DataFrame:
             f"Colunas ausentes: {', '.join(ausentes)}. "
             "O CSV precisa usar ';' como separador."
         )
+    return bruto.apply(lambda coluna: coluna.str.strip())
 
-    bruto = bruto.apply(lambda coluna: coluna.str.strip())
+
+def _lead_ids(bruto: pd.DataFrame) -> list[str]:
+    """O CSV não tem identificador. O endereço entra só no hash e não fica no resultado.
+
+    O "L" na frente impede o Excel de ler o código como número (ex.: "1e45...") e estragá-lo.
+    """
+    chave = bruto["Empresa"] + "|" + bruto["Endereço"] + "|" + bruto["Cidade"]
+    return ["L" + hashlib.sha1(texto.encode("utf-8")).hexdigest()[:10] for texto in chave]
+
+
+def carregar_leads(caminho) -> pd.DataFrame:
+    """Lê o CSV do Prospecta e devolve um lead por linha, sem colunas de contato.
+
+    Linhas sem o nome da empresa são ignoradas.
+
+    Raises:
+        FileNotFoundError: o arquivo não existe.
+        ValueError: o CSV não tem as colunas do Prospecta.
+    """
+    bruto = _ler_csv_bruto(caminho)
+    bruto = bruto[bruto["Empresa"] != ""].reset_index(drop=True)
     leads = bruto[list(COLUNAS)].rename(columns=COLUNAS)
 
     # O Prospecta grava a nota com vírgula decimal ("4,7"). Nota vazia vira NaN.
@@ -101,13 +122,78 @@ def carregar_leads(caminho) -> pd.DataFrame:
         perfil_presenca(sp, rs, wa) for sp, rs, wa in zip(site_proprio, rede_social, leads["tem_whatsapp"], strict=True)
     ]
 
-    # O CSV não tem identificador. O endereço entra só no hash e não fica no resultado.
-    # O "L" na frente impede o Excel de ler o código como número (ex.: "1e45...") e estragá-lo.
-    chave = bruto["Empresa"] + "|" + bruto["Endereço"] + "|" + bruto["Cidade"]
-    leads.insert(0, "lead_id", ["L" + hashlib.sha1(texto.encode("utf-8")).hexdigest()[:10] for texto in chave])
+    leads.insert(0, "lead_id", _lead_ids(bruto))
 
     # A mesma empresa exportada duas vezes conta como um lead só.
     return leads.drop_duplicates("lead_id").reset_index(drop=True)
+
+
+def _site_proprio(site: pd.Series) -> pd.Series:
+    """True onde o campo Site tem um endereço que não é só um perfil de rede social."""
+    minusculo = site.str.lower()
+    return (site != "") & ~minusculo.apply(lambda url: any(rede in url for rede in REDES_SOCIAIS))
+
+
+def inspecionar_csv(caminho) -> dict:
+    """Resume o CSV antes de classificar: linhas, colunas, avisos nos dados e quantos leads têm site próprio.
+
+    Raises:
+        FileNotFoundError: o arquivo não existe.
+        ValueError: o CSV não tem as colunas do Prospecta.
+    """
+    bruto = _ler_csv_bruto(caminho)
+    sem_nome = int((bruto["Empresa"] == "").sum())
+    nomeado = bruto[bruto["Empresa"] != ""].reset_index(drop=True)
+    nomeado = nomeado.assign(lead_id=_lead_ids(nomeado))
+    duplicados = int(nomeado.duplicated("lead_id").sum())
+    unicos = nomeado.drop_duplicates("lead_id")
+    com_site = int(_site_proprio(unicos["Site"]).sum())
+
+    avisos = []
+    if sem_nome:
+        avisos.append(f"{sem_nome} {'linha sem nome será ignorada' if sem_nome == 1 else 'linhas sem nome serão ignoradas'}")
+    if duplicados:
+        avisos.append(f"{duplicados} {'lead duplicado' if duplicados == 1 else 'leads duplicados'}: mantemos o primeiro")
+    return {
+        "total_linhas": int(len(bruto)),
+        "colunas": list(bruto.columns),
+        "sem_nome": sem_nome,
+        "duplicados": duplicados,
+        "leads_validos": int(len(unicos)),
+        "com_site": com_site,
+        "sem_site": int(len(unicos)) - com_site,
+        "avisos": avisos,
+    }
+
+
+# Coluna do CSV -> campo guardado só no histórico local. Nada disto vai à LLM.
+CONTATOS_LOCAIS = {
+    "Telefone": "telefone",
+    "WhatsApp": "whatsapp",
+    "Link WhatsApp": "link_whatsapp",
+    "Google Maps": "google_maps_url",
+}
+
+
+def extrair_contatos_locais(caminho) -> dict[str, dict]:
+    """Devolve, por lead_id, os contatos do CSV (telefone, WhatsApp, site e Google Maps).
+
+    Serve só para os botões da tela e para o histórico local (pasta fora do Git).
+    O llm.py nunca chama esta função: contato não vai à LLM.
+    """
+    bruto = _ler_csv_bruto(caminho)
+    bruto = bruto[bruto["Empresa"] != ""].reset_index(drop=True)
+    bruto = bruto.assign(lead_id=_lead_ids(bruto)).drop_duplicates("lead_id")
+    site_proprio = _site_proprio(bruto["Site"])
+
+    contatos = {}
+    for indice, linha in bruto.iterrows():
+        contato = {campo: linha[coluna] for coluna, campo in CONTATOS_LOCAIS.items() if coluna in bruto.columns and linha[coluna] != ""}
+        if site_proprio[indice]:
+            contato["site_url"] = linha["Site"]
+        if contato:
+            contatos[linha["lead_id"]] = contato
+    return contatos
 
 
 def carregar_gabarito(caminho) -> pd.DataFrame:

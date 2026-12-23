@@ -1,10 +1,39 @@
-// Vitra — tela de classificação. JavaScript puro, sem biblioteca e sem build.
-// Regra de segurança: todo texto que vem do CSV ou do histórico entra com textContent, nunca como HTML.
-// Assim um CSV feito de má-fé não consegue executar código nesta página.
+// Vitra — interface web redesenhada (JavaScript puro, sem framework e sem build).
+// Segurança: todo texto vindo do CSV ou do histórico entra com textContent, nunca como HTML.
 
 const $ = (seletor) => document.querySelector(seletor);
 const SVG_NS = "http://www.w3.org/2000/svg";
-const ICONES_URL = "assets/icones.svg?v=0.9.5";
+const ICONES_URL = "assets/icones.svg?v=0.9.8";
+
+const MODOS_PADRAO = [
+  {
+    id: "rapido",
+    classificador: "regras",
+    nome: "Rápido",
+    selo: "Offline · grátis",
+    resumo: "Só informa sobre a empresa, com regras em código. Sem chave e sem custo.",
+    disponivel: true,
+    exige_chave: false,
+  },
+  {
+    id: "normal",
+    classificador: "llm",
+    nome: "Normal",
+    selo: "IA",
+    resumo: "Diagnóstico da empresa com IA (+ PageSpeed em breve): motivo, lacunas e abordagem.",
+    disponivel: true,
+    exige_chave: true,
+  },
+  {
+    id: "profundo",
+    classificador: null,
+    nome: "Profundo",
+    selo: "Em breve",
+    resumo: "Análise comercial aprofundada. Será definida na próxima etapa.",
+    disponivel: false,
+    exige_chave: true,
+  },
+];
 
 const filtrosPadrao = () => ({ prioridade: "todos", site: null, nota: null, status: null, contatos: [] });
 const copiarFiltros = (f) => ({ ...f, contatos: [...f.contatos] });
@@ -14,42 +43,67 @@ const filtroDataPadrao = () => ({ inicio: null, fim: null, preset: "todos" });
 const copiarFiltroData = (f) => ({ inicio: f.inicio, fim: f.fim, preset: f.preset });
 
 const estado = {
-  info: null, // o que /api/info devolve: modelo, versão do prompt, limites e listas de colunas
-  arquivo: null, // o CSV escolhido (File ou Blob)
+  info: null,
+  modo: "normal", // "normal" | "rapido"
+  etapaWizard: 1, // 1 | 2 | 3 | 4
+  avancadoAberto: false,
+  opcoes: { versao_prompt: "v4", temperatura: 0, usar_cache: true },
+  arquivo: null,
   nomeArquivo: "",
-  linhas: 0,
-  ranking: null, // a resposta final de /classificar, ou uma análise aberta do histórico
-  filtrados: [], // fatia filtrada atual do ranking (usada pela janela virtual da tabela)
-  modoDoRanking: null, // "llm" ou "regras": o modo que gerou o ranking na tela
-  metaDoRanking: null, // modelo e versão do prompt que geraram o ranking na tela
-  doHistorico: null, // data da análise, quando o ranking foi aberto do histórico
+  inspecao: null,
+  // Classificação em andamento / concluída
+  ocupado: false,
+  pausado: false,
+  reanaliseId: null, // quando rodando reanalisar-normal a partir de uma análise salva
+  abortador: null,
+  inicioClassificacao: 0,
+  feitos: 0,
+  totalClassificando: 0,
+  doCache: 0,
+  ultimoEvento: 0,
+  ultimosLive: [],
+  parcial: { p1: 0, p2: 0, p3: 0, desc: 0 },
+  ultimaConcluida: null, // { ranking, historico_id, duracao_segundos, arquivo, classificador, versao_prompt, modelo, data }
+  // Ranking aberto em #/analisados/<id>
+  analiseId: null,
+  analiseAtual: null,
+  ranking: null,
+  contatosLocais: {},
+  filtrados: [],
+  buscaRank: "",
+  ordemAval: "padrao", // "padrao" | "desc" | "asc"
+  modoDoRanking: null,
+  metaDoRanking: null,
+  doHistorico: null,
   filtros: filtrosPadrao(),
   rascunhoFiltros: filtrosPadrao(),
   filtrosAberto: false,
-  historico: [], // lista carregada de /api/historico
+  selId: null,
+  detFechado: false,
+  detSecoes: { lacunas: false, comparacao: false, dados: false },
+  // Histórico e dashboard
+  painel: null,
+  historico: [],
+  buscaHist: "",
+  filtroModoHist: "todos", // "todos" | "llm" | "regras"
   filtroData: filtroDataPadrao(),
   rascunhoData: filtroDataPadrao(),
   filtroDataAberto: false,
-  selId: null, // lead_id do lead aberto no painel de detalhe
-  detFechado: false, // true quando o usuário fecha o painel de detalhe pelo botão X ou Esc
-  detSecoes: { motivo: true, lacunas: false, abordagem: false, comparacao: false, dados: false },
-  ocupado: false,
-  abortador: null,
-  feitos: 0,
-  doCache: 0,
-  ultimoEvento: 0,
-  tela: null, // a tela visível: dashboard, nova, analisados, dicas ou config
+  tela: null,
 };
 
-// Cria um elemento. "text" vira textContent; o resto vira atributo.
+// ---------- utilitários ----------
+
 function el(tag, atributos = {}, ...filhos) {
   const no = document.createElement(tag);
   for (const [nome, valor] of Object.entries(atributos)) {
+    if (valor == null || valor === false) continue;
     if (nome === "text") no.textContent = valor;
     else if (nome === "class") no.className = valor;
-    else no.setAttribute(nome, valor);
+    else if (valor === true) no.setAttribute(nome, "");
+    else no.setAttribute(nome, String(valor));
   }
-  no.append(...filhos.filter((filho) => filho != null));
+  no.append(...filhos.filter((filho) => filho != null && filho !== false));
   return no;
 }
 
@@ -63,6 +117,47 @@ function iconeSvg(id, classe = "ic") {
   return svg;
 }
 
+const numero = (n) => Number(n ?? 0).toLocaleString("pt-BR");
+const plural = (n, um, varios) => `${numero(n)} ${n === 1 ? um : varios}`;
+const nota = (n) => (n == null ? "—" : Number(n).toFixed(1).replace(".", ","));
+const simNao = (valor) => (valor ? "sim" : "não");
+const porcento = (parte, todo) => (todo ? Math.round((100 * parte) / todo) : 0);
+const diverge = (lead) => lead.bom_lead !== lead.bom_lead_regras;
+const dataCurta = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
+const formatarBytes = (bytes) => (bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
+const formatarDuracao = (seg) => {
+  if (seg == null) return "instantes";
+  const s = Math.max(0, Math.round(seg));
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return r ? `${m} min ${r} s` : `${m} min`;
+};
+const urlSegura = (url) => {
+  if (!url || typeof url !== "string") return null;
+  const limpa = url.trim();
+  if (/^https?:\/\//i.test(limpa)) return limpa;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(limpa)) return `https://${limpa}`;
+  return null;
+};
+const rotuloUrl = (url) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
+const modosDisponiveis = () => (Array.isArray(estado.info?.modos) && estado.info.modos.length ? estado.info.modos : MODOS_PADRAO);
+const classificadorDoModo = (modo = estado.modo) => (modo === "rapido" ? "regras" : "llm");
+const nomeDoModo = (modo = estado.modo) => modosDisponiveis().find((m) => m.id === modo)?.nome || (modo === "rapido" ? "Rápido" : "Normal");
+const chaveDigitada = () => ($("#chave")?.value || $("#chave-nova")?.value || "").trim();
+
+function sincronizarInputsChave(valor, origem) {
+  for (const id of ["#chave", "#chave-nova"]) {
+    const campo = $(id);
+    if (campo && campo !== origem && campo.value !== valor) campo.value = valor;
+  }
+}
+
+function anunciar(texto) {
+  const s = $("#status");
+  if (s) s.textContent = texto;
+}
+
 function avisoIaDispensado() {
   try {
     return sessionStorage.getItem("vitra-aviso-ia-fechado") === "1";
@@ -74,54 +169,16 @@ function avisoIaDispensado() {
 function dispensarAvisoIa() {
   try {
     sessionStorage.setItem("vitra-aviso-ia-fechado", "1");
-  } catch {
-    // navegador sem sessionStorage
-  }
-  const avisoEscopo = $("#aviso-escopo");
-  if (avisoEscopo) avisoEscopo.hidden = true;
+  } catch {}
   const avisoDash = $("#aviso-dash");
   if (avisoDash) avisoDash.hidden = true;
-  if (estado.ranking) renderizarJanelaTabela(false);
   anunciar("Aviso fechado nesta sessão.");
 }
-
-const numero = (n) => n.toLocaleString("pt-BR");
-const plural = (n, um, varios) => `${numero(n)} ${n === 1 ? um : varios}`;
-const nota = (n) => (n == null ? "—" : n.toFixed(1).replace(".", ","));
-const simNao = (valor) => (valor ? "sim" : "não");
-const modoEscolhido = () => $("input[name=classificador]:checked").value;
-const diverge = (lead) => lead.bom_lead !== lead.bom_lead_regras;
-const dataCurta = (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-const porcento = (parte, todo) => (todo ? Math.round((100 * parte) / todo) : 0);
-
-function anunciar(texto) {
-  $("#status").textContent = texto; // lido por leitores de tela
-}
-
-function mostrarErro(texto) {
-  const caixa = $("#aviso-erro");
-  caixa.replaceChildren(el("b", { text: "ATENÇÃO" }), " ", texto); // o espaço separa o rótulo do texto para leitores de tela
-  caixa.hidden = false;
-}
-
-async function buscarJson(caminho) {
-  const resposta = await fetch(caminho);
-  if (!resposta.ok) throw new Error(`erro ${resposta.status}`);
-  return resposta.json();
-}
-
-// ---------- menu ----------
-
-const shell = $("#shell");
-const telaEstreita = window.matchMedia("(max-width: 760px)");
-const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function guardar(chave, valor) {
   try {
     localStorage.setItem(chave, valor);
-  } catch {
-    // navegador sem localStorage: o menu só não lembra o estado
-  }
+  } catch {}
 }
 
 function lembrado(chave) {
@@ -135,129 +192,273 @@ function lembrado(chave) {
 function esquecer(chave) {
   try {
     localStorage.removeItem(chave);
-  } catch {
-    // navegador sem localStorage
+  } catch {}
+}
+
+async function buscarJson(caminho, opcoes) {
+  const resposta = await fetch(caminho, opcoes);
+  if (!resposta.ok) {
+    const detalhe = (await resposta.json().catch(() => null))?.detail;
+    throw new Error(typeof detalhe === "string" ? detalhe : `erro ${resposta.status}`);
   }
+  return resposta.json();
 }
 
-function abrirMenu(aberto, lembrar = true) {
-  shell.dataset.menu = aberto ? "aberto" : "fechado";
-  const botao = $("#menu-botao");
-  const rotulo = aberto ? "Fechar menu" : "Abrir menu";
-  botao.setAttribute("aria-expanded", String(aberto));
-  botao.setAttribute("aria-label", rotulo);
-  botao.title = rotulo;
-  botao.querySelector("use").setAttribute("href", `${ICONES_URL}#i-panel-left-${aberto ? "close" : "open"}`);
-  // Na tela estreita o menu aberto cobre o conteúdo: ele não vira preferência.
-  if (lembrar && !telaEstreita.matches) guardar("vitra-menu", aberto ? "aberto" : "fechado");
+const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+function estimativaCurta(linhas, modo = estado.modo) {
+  if (modo === "rapido") return "~2 s";
+  if (!linhas) return "—";
+  if (linhas <= 15) return "< 2 min";
+  const min = Math.max(1, Math.round((linhas * 8.2) / 60));
+  return `~${min} min`;
 }
 
-$("#menu-botao").addEventListener("click", () => abrirMenu(shell.dataset.menu !== "aberto"));
-telaEstreita.addEventListener("change", () => abrirMenu(!telaEstreita.matches && lembrado("vitra-menu") !== "fechado", false));
+const STATUS_META = {
+  nao_contatado: { texto: "Não contatado", classe: "" },
+  contatado: { texto: "Contatado", classe: "st-contatado" },
+  respondeu: { texto: "Respondeu", classe: "st-respondeu" },
+  descartado: { texto: "Descartado", classe: "st-descartado" },
+};
 
-// O indicador vinho desliza até o item ativo (receita "tabs sliding" da transitions.dev, na vertical).
-function moverIndicador(animar) {
-  const ind = $(".nav-ind");
-  const ativo = document.querySelector(".nav-item[aria-current=page]");
-  if (!ativo) return (ind.style.opacity = "0");
-  const posicao = () => {
-    ind.style.opacity = "1";
-    ind.style.transform = `translateY(${ativo.parentElement.offsetTop}px)`;
-    ind.style.height = `${ativo.offsetHeight}px`;
-  };
-  if (animar) return posicao();
-  ind.style.transition = "none";
-  posicao();
-  void ind.offsetHeight; // força o navegador a aplicar a posição antes de devolver a transição
-  ind.style.transition = "";
+const OFERTA_META = {
+  site_novo: "Site novo",
+  melhoria_site: "Melhoria de site",
+  descartar: "Descartar",
+};
+
+// ---------- roteamento e telas ----------
+
+const TELAS = ["dashboard", "nova", "analisados", "ranking", "dicas", "config"];
+const TITULOS = { dashboard: "#h-dashboard", nova: "#h-nova", analisados: "#h-analisados", ranking: "#titulo", dicas: "#h-dicas", config: "#h-config" };
+
+function rotaDoEndereco() {
+  const hash = location.hash.replace(/^#\/?/, "");
+  if (!hash) return { tela: "dashboard", id: null };
+  const partes = hash.split("/");
+  if (partes[0] === "analisados" && partes[1]) return { tela: "ranking", id: decodeURIComponent(partes[1]) };
+  if (TELAS.includes(partes[0])) return { tela: partes[0], id: null };
+  return { tela: "dashboard", id: null };
 }
 
-window.addEventListener("resize", () => {
-  moverIndicador(false);
-  if (estado.filtrosAberto) posicionarPainelFiltros();
-  if (estado.ranking) renderizarJanelaTabela(false);
-});
-
-// ---------- telas ----------
-
-const TELAS = ["dashboard", "nova", "analisados", "dicas", "config"];
-const TITULOS = { dashboard: "#h-dashboard", nova: "#titulo", analisados: "#h-analisados", dicas: "#h-dicas", config: "#h-config" };
+function irPara(destino) {
+  const alvo = `#/${destino.replace(/^#?\/?/, "")}`;
+  if (location.hash === alvo) aplicarRota();
+  else location.hash = alvo;
+}
 
 function mostrarTela(nome) {
   if (!TELAS.includes(nome)) nome = "dashboard";
   const primeira = estado.tela === null;
-  if (nome !== "nova" && estado.filtrosAberto) fecharFiltros(false);
+  if (nome !== "ranking" && estado.filtrosAberto) fecharFiltros(false);
   if (nome !== "analisados" && estado.filtroDataAberto) fecharFiltroData(false);
   estado.tela = nome;
+
   document.querySelectorAll(".tela").forEach((tela) => {
     const visivel = tela.dataset.tela === nome;
     tela.hidden = !visivel;
     tela.classList.toggle("entra", visivel && !primeira && !movimentoReduzido.matches);
   });
-  document.querySelectorAll(".nav-item").forEach((item) => {
-    if (item.dataset.tela === nome) item.setAttribute("aria-current", "page");
+
+  const navAlvo = nome === "ranking" ? "analisados" : nome;
+  document.querySelectorAll(".nav-btn").forEach((item) => {
+    if (item.dataset.tela === navAlvo) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
-  moverIndicador(!primeira);
+
   $("#conteudo").scrollTop = 0;
-  if (telaEstreita.matches) abrirMenu(false, false);
-  if (!primeira) $(TITULOS[nome]).focus({ preventScroll: true }); // o leitor de tela anuncia a tela nova
-  if (nome === "dashboard") desenharPainel();
-  if (nome === "analisados") desenharHistorico();
+  if (!primeira) $(TITULOS[nome])?.focus({ preventScroll: true });
+}
+
+async function aplicarRota() {
+  const { tela, id } = rotaDoEndereco();
+  if (tela === "ranking" && id) {
+    mostrarTela("ranking");
+    if (id === "local" && estado.ultimaConcluida) {
+      carregarAnaliseNaTelaRanking(estado.ultimaConcluida);
+    } else if (estado.analiseId !== id || !estado.ranking) {
+      await abrirAnalisePorId(id, false);
+    } else {
+      desenharRanking();
+    }
+    return;
+  }
+  mostrarTela(tela);
+  if (tela === "dashboard") await desenharPainel();
+  if (tela === "analisados") await desenharHistorico();
+  if (tela === "nova") {
+    desenharWizard();
+    carregarUltimaAnaliseNoAtalho();
+  }
+  if (tela === "config") desenharConfig();
 }
 
 $("#conteudo")?.addEventListener("animationend", (evento) => {
   if (evento.animationName === "tela-in") evento.target.classList.remove("entra");
 });
+window.addEventListener("hashchange", aplicarRota);
+window.addEventListener("resize", () => {
+  if (estado.filtrosAberto) posicionarPainelFiltros();
+  if (estado.tela === "ranking" && estado.ranking) renderizarJanelaTabela(false);
+});
 
-const telaDoEndereco = () => location.hash.replace(/^#\/?/, "") || "dashboard";
-window.addEventListener("hashchange", () => mostrarTela(telaDoEndereco()));
+// ---------- modais ----------
 
-function irPara(nome) {
-  if (telaDoEndereco() === nome) mostrarTela(nome);
-  else location.hash = `#/${nome}`;
+function abrirModal(id) {
+  const backdrop = $(`#${id}`);
+  if (!backdrop) return;
+  backdrop.hidden = false;
+  backdrop.querySelector(".btn-icon")?.focus();
 }
 
-// ---------- números que mudam (receita "number pop-in" da transitions.dev) ----------
+function fecharModal(id) {
+  const backdrop = $(`#${id}`);
+  if (backdrop) backdrop.hidden = true;
+}
 
-function trocarNumero(alvo, texto) {
-  const antigo = alvo.dataset.valor ?? "";
-  if (antigo === texto) return;
-  alvo.dataset.valor = texto;
-  alvo.setAttribute("aria-label", texto); // o leitor de tela lê o número inteiro, não cada dígito
-  let iguais = 0;
-  while (iguais < antigo.length && iguais < texto.length && antigo[iguais] === texto[iguais]) iguais++;
-  alvo.classList.remove("animando");
+document.addEventListener("click", (evento) => {
+  const fechar = evento.target.closest("[data-fechar-modal]");
+  if (fechar) return fecharModal(fechar.dataset.fecharModal);
+  if (evento.target.classList?.contains("modal-backdrop")) return (evento.target.hidden = true);
+});
+
+// ---------- banner "Mesmo arquivo analisado N vezes" + Modal Comparar ----------
+
+function encontrarParComparavel(lista) {
+  const porArquivo = new Map();
+  for (const item of lista || []) {
+    const arr = porArquivo.get(item.arquivo) || [];
+    arr.push(item);
+    porArquivo.set(item.arquivo, arr);
+  }
+  for (const [arquivo, itens] of porArquivo.entries()) {
+    if (itens.length >= 2) {
+      return { arquivo, maisNova: itens[0], anterior: itens[1], total: itens.length };
+    }
+  }
+  return null;
+}
+
+function rotuloVersaoAnalise(item) {
+  if (item.classificador === "llm") return item.versao_prompt ? `prompt ${item.versao_prompt}` : "IA";
+  return "Rápido";
+}
+
+function desenharBannerComparar(alvo, lista) {
+  if (!alvo) return;
+  const par = encontrarParComparavel(lista);
+  alvo.hidden = !par;
+  if (!par) return;
+  const rA = rotuloVersaoAnalise(par.anterior);
+  const rB = rotuloVersaoAnalise(par.maisNova);
+  const btnTexto = rA !== rB ? `Comparar ${rA.replace("prompt ", "")} × ${rB.replace("prompt ", "")}` : "Comparar análises";
+  const btn = el("button", { type: "button", class: "btn btn-sec btn-sm", text: btnTexto });
+  btn.addEventListener("click", () => abrirComparacao(par.anterior.id, par.maisNova.id));
   alvo.replaceChildren(
-    ...[...texto].map((caractere, i) => {
-      const novo = el("span", { class: "dig", "aria-hidden": "true", text: caractere });
-      if (i < iguais || !/\d/.test(caractere)) {
-        novo.dataset.igual = "";
-        return novo;
+    el(
+      "div",
+      { class: "banner-cmp-esq" },
+      iconeSvg("i-git-compare"),
+      el(
+        "div",
+        {},
+        el("b", { text: `Mesmo arquivo analisado ${par.total} vezes` }),
+        el("small", { text: `${par.arquivo} · ${rA} e ${rB}. Compare quais leads mudaram de prioridade.` }),
+      ),
+    ),
+    btn,
+  );
+}
+
+async function abrirComparacao(idAntigo, idNovo) {
+  $("#modal-cmp-sub").textContent = "Carregando análises…";
+  $("#modal-cmp-corpo").replaceChildren(el("p", { class: "nota", text: "Carregando…" }));
+  abrirModal("modal-comparar");
+  try {
+    const [a, b] = await Promise.all([buscarJson(`/api/historico/${encodeURIComponent(idAntigo)}`), buscarJson(`/api/historico/${encodeURIComponent(idNovo)}`)]);
+    const mapaA = new Map(a.ranking.map((l) => [l.lead_id, l]));
+    const mudancas = [];
+    for (const lb of b.ranking) {
+      const la = mapaA.get(lb.lead_id);
+      if (!la) continue;
+      if (la.bom_lead !== lb.bom_lead || la.prioridade !== lb.prioridade) {
+        mudancas.push({ empresa: lb.empresa, categoria: lb.categoria, antes: la, depois: lb });
       }
-      const casa = el("span", { class: "dig-casa", "aria-hidden": "true" });
-      const doFim = texto.length - 1 - i;
-      if (doFim < 2) casa.dataset.atraso = String(2 - doFim);
-      const velho = antigo[antigo.length - (texto.length - i)];
-      if (velho && /\d/.test(velho)) casa.append(el("span", { class: "dig-velho", text: velho }));
-      casa.append(novo);
-      return casa;
+    }
+    $("#modal-cmp-sub").textContent = `${b.arquivo} · ${rotuloVersaoAnalise(a)} (${dataCurta(a.data)}) → ${rotuloVersaoAnalise(b)} (${dataCurta(b.data)})`;
+    if (!mudancas.length) {
+      $("#modal-cmp-corpo").replaceChildren(el("p", { class: "nota", text: "Nenhum lead mudou de veredito ou prioridade entre as duas análises." }));
+      return;
+    }
+    const seloResumo = (l) => (l.bom_lead ? el("span", { class: `prio p${l.prioridade}`, text: `P${l.prioridade}` }) : el("span", { class: "badge b-nao", text: "Descartar" }));
+    $("#modal-cmp-corpo").replaceChildren(
+      el("p", { class: "nota", text: `${plural(mudancas.length, "lead mudou", "leads mudaram")} entre as duas execuções.` }),
+      ...mudancas.map((m) =>
+        el(
+          "div",
+          { class: "cmp-mudanca" },
+          el("div", {}, el("b", { text: m.empresa }), el("small", { text: m.categoria })),
+          el("div", { class: "cmp-seta" }, seloResumo(m.antes), iconeSvg("i-arrow-right"), seloResumo(m.depois)),
+        ),
+      ),
+    );
+  } catch (erro) {
+    $("#modal-cmp-corpo").replaceChildren(el("div", { class: "aviso atencao", text: `Não consegui comparar: ${erro.message}` }));
+  }
+}
+
+// ---------- tabelas compartilhadas de histórico (Dashboard + Analisados) ----------
+
+const COLUNAS_HISTORICO = [["Data"], ["Arquivo"], ["Modo"], ["Leads", "r"], ["Bons leads", "r"], ["Nota média", "r"], [""]];
+document.querySelectorAll(".cab-hist").forEach((tr) =>
+  tr.replaceChildren(...COLUNAS_HISTORICO.map(([rotulo, cl]) => el("th", { scope: "col", class: cl || "", text: rotulo }))),
+);
+
+function badgeModoHistorico(item) {
+  if (item.classificador === "llm") {
+    return el("span", { class: "badge b-llm" }, iconeSvg("i-sparkles"), "IA · Normal");
+  }
+  return el("span", { class: "badge b-rapido" }, iconeSvg("i-zap"), "Regras · Rápido");
+}
+
+function desenharLinhasHistorico(corpo, resumos) {
+  corpo.replaceChildren(
+    ...resumos.map((item) => {
+      const pct = porcento(item.bons, item.leads);
+      const sub = item.classificador === "llm" ? `prompt ${item.versao_prompt || "v4"}${item.modelo ? ` · ${item.modelo}` : ""}` : "regras em código";
+      return el(
+        "tr",
+        { "data-id": item.id },
+        el("td", { class: "num", text: dataCurta(item.data) }),
+        el("td", { class: "nm" }, el("button", { type: "button", title: item.arquivo, text: item.arquivo }), el("small", { text: sub })),
+        el("td", {}, badgeModoHistorico(item)),
+        el("td", { class: "num r", text: numero(item.leads) }),
+        el(
+          "td",
+          { class: "r" },
+          el("span", { class: "bons-cell" }, el("b", { text: numero(item.bons) }), el("em", { text: `${pct}%` }), el("span", { class: "mini-bar" }, el("span", { style: `width:${pct}%` }))),
+        ),
+        el("td", { class: "num r", text: nota(item.nota_media) }),
+        el("td", { class: "r" }, iconeSvg("i-chevron-right", "ic row-seta")),
+      );
     }),
   );
-  void alvo.offsetHeight; // reinicia a animação
-  alvo.classList.add("animando");
 }
 
-// ---------- dashboard ----------
+// ---------- 1. Dashboard ----------
 
 async function desenharPainel() {
   let painel;
+  let lista = [];
   try {
-    painel = await buscarJson("/api/painel");
+    [painel, lista] = await Promise.all([buscarJson("/api/painel"), buscarJson("/api/historico")]);
+    estado.painel = painel;
+    estado.historico = lista;
   } catch {
     $("#dash-sub").textContent = "Não consegui ler o histórico. Confira se o servidor está aberto.";
     return;
   }
+
   const vazio = painel.arquivos === 0;
   $("#dash-vazio").hidden = !vazio;
   $("#dash-dados").hidden = vazio;
@@ -268,24 +469,20 @@ async function desenharPainel() {
     : `${plural(painel.arquivos, "análise", "análises")} · última em ${dataCurta(painel.ultimas[0].data)}`;
   if (vazio) return;
 
-  const cartoes = [
-    ["arquivos", "Arquivos analisados", numero(painel.arquivos), `${numero(painel.llm)} com LLM · ${numero(painel.regras)} com regras`],
-    ["empresas", "Empresas analisadas", numero(painel.empresas), "cada empresa conta uma vez"],
-    ["nota", "Nota média", nota(painel.nota_media), `de ${plural(painel.com_nota, "empresa com nota", "empresas com nota")}`],
-    ["bons", "Bons leads", `${porcento(painel.bons, painel.empresas)}%`, `${plural(painel.bons, "empresa", "empresas")} valem o contato`],
-  ];
-  const kpis = $("#kpis");
-  if (!kpis.children.length) {
-    kpis.replaceChildren(
-      ...cartoes.map(([id, rotulo]) =>
-        el("div", { class: "kpi" }, el("div", { class: "k", text: rotulo }), el("div", { class: "v", "data-kpi": id }), el("div", { class: "base", "data-base": id })),
-      ),
-    );
-  }
-  cartoes.forEach(([id, , valor, base]) => {
-    trocarNumero(kpis.querySelector(`[data-kpi="${id}"]`), valor);
-    kpis.querySelector(`[data-base="${id}"]`).textContent = base;
-  });
+  const pctBons = porcento(painel.bons, painel.empresas);
+  $("#kpis").replaceChildren(
+    el("div", { class: "kpi" }, el("span", { class: "k", text: "Arquivos analisados" }), el("div", { class: "v", text: numero(painel.arquivos) }), el("span", { class: "base", text: `${numero(painel.llm)} no Normal · ${numero(painel.regras)} no Rápido` })),
+    el("div", { class: "kpi" }, el("span", { class: "k", text: "Empresas analisadas" }), el("div", { class: "v", text: numero(painel.empresas) }), el("span", { class: "base", text: "cada empresa conta uma vez" })),
+    el("div", { class: "kpi" }, el("span", { class: "k", text: "Nota média" }), el("div", { class: "v", text: nota(painel.nota_media) }), el("span", { class: "base", text: `de ${plural(painel.com_nota, "empresa com nota", "empresas com nota")}` })),
+    el(
+      "div",
+      { class: "kpi" },
+      el("span", { class: "k", text: "Bons leads" }),
+      el("div", { class: "v", text: `${pctBons}%` }),
+      el("div", { class: "kpi-barra" }, el("span", { style: `width:${pctBons}%` })),
+      el("span", { class: "base", text: `${plural(painel.bons, "empresa", "empresas")} valem o contato` }),
+    ),
+  );
 
   const barra = (rotulo, n, total, classe) =>
     el(
@@ -295,43 +492,23 @@ async function desenharPainel() {
       el("span", { class: "barra-trilho" }, el("span", { class: `barra-v bar-${classe}`, style: `--parte: ${porcento(n, total)}%` })),
       el("span", { class: "barra-n", text: `${numero(n)} · ${porcento(n, total)}%` }),
     );
+
   $("#dist").replaceChildren(
     barra("Prioridade 1", painel.p1, painel.empresas, "p1"),
     barra("Prioridade 2", painel.p2, painel.empresas, "p2"),
     barra("Prioridade 3", painel.p3, painel.empresas, "p3"),
-    barra("Descartar", painel.empresas - painel.bons, painel.empresas, "nao"),
+    barra("Descartar", Math.max(0, painel.empresas - painel.bons), painel.empresas, "nao"),
   );
   $("#modos").replaceChildren(
-    barra("LLM", painel.llm, painel.arquivos, "llm"),
-    barra("Regras", painel.regras, painel.arquivos, "regras"),
-    el("p", { class: "nota", text: `${plural(painel.do_cache, "lead veio", "leads vieram")} do cache, sem gastar pedido à API.` }),
+    barra("Normal", painel.llm, painel.arquivos, "llm"),
+    barra("Rápido", painel.regras, painel.arquivos, "regras"),
+    el("p", { class: "nota", text: `Normal usa IA (+ PageSpeed em breve). Rápido só aplica regras em código. ${plural(painel.do_cache, "lead veio", "leads vieram")} do cache.` }),
   );
-  desenharLinhasDoHistorico($("#ultimas"), painel.ultimas);
+  desenharLinhasHistorico($("#ultimas"), painel.ultimas);
+  desenharBannerComparar($("#dash-comparar"), lista);
 }
 
-// ---------- analisados ----------
-
-const COLUNAS_DO_HISTORICO = [["Data"], ["Arquivo"], ["Modo"], ["Leads", "r"], ["Bons", "r"], ["Nota média", "r"]];
-document.querySelectorAll(".cab-hist").forEach((linha) =>
-  linha.replaceChildren(...COLUNAS_DO_HISTORICO.map(([rotulo, classe]) => el("th", { scope: "col", class: classe || "", text: rotulo }))),
-);
-
-function desenharLinhasDoHistorico(corpo, resumos) {
-  corpo.replaceChildren(
-    ...resumos.map((item) =>
-      el(
-        "tr",
-        { "data-id": item.id },
-        el("td", { class: "num", text: dataCurta(item.data) }),
-        el("td", { class: "nm" }, el("button", { type: "button", title: item.arquivo, text: item.arquivo }), el("small", { text: item.classificador === "llm" ? `prompt ${item.versao_prompt}` : "regras em código" })),
-        el("td", {}, el("span", { class: `badge ${item.classificador === "llm" ? "b-llm" : "b-nao"}`, text: item.classificador === "llm" ? "LLM" : "regras" })),
-        el("td", { class: "num r", text: numero(item.leads) }),
-        el("td", { class: "num r", text: `${numero(item.bons)} · ${porcento(item.bons, item.leads)}%` }),
-        el("td", { class: "num r", text: nota(item.nota_media) }),
-      ),
-    ),
-  );
-}
+// ---------- 2. Analisados · Lista + Filtro de datas Flatpickr ----------
 
 const MESES_PT = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 let fpHistorico = null;
@@ -392,23 +569,24 @@ function intervaloDoPreset(preset) {
 }
 
 function historicoFiltrado() {
-  const lista = estado.historico || [];
+  const q = estado.buscaHist.trim().toLowerCase();
   const { inicio, fim } = estado.filtroData;
-  if (!inicio) return lista;
   const fimEfetivo = fim || inicio;
-  return lista.filter((item) => {
-    const chave = chaveDataLocal(item.data);
-    return Boolean(chave && chave >= inicio && chave <= fimEfetivo);
+  return (estado.historico || []).filter((item) => {
+    if (estado.filtroModoHist !== "todos" && item.classificador !== estado.filtroModoHist) return false;
+    if (q && !`${item.arquivo} ${item.versao_prompt || ""}`.toLowerCase().includes(q)) return false;
+    if (inicio) {
+      const chave = chaveDataLocal(item.data);
+      if (!chave || chave < inicio || chave > fimEfetivo) return false;
+    }
+    return true;
   });
 }
 
 function sincronizarCalendarioComRascunho() {
   if (!fpHistorico) return;
   const { inicio, fim } = estado.rascunhoData;
-  if (!inicio) {
-    fpHistorico.clear(false);
-    return;
-  }
+  if (!inicio) return fpHistorico.clear(false);
   const d1 = dataDeChave(inicio);
   const d2 = dataDeChave(fim || inicio);
   fpHistorico.setDate(inicio === (fim || inicio) ? [d1] : [d1, d2], false);
@@ -423,55 +601,44 @@ function garantirCalendarioHistorico() {
   fpHistorico = window.flatpickr(input, {
     mode: "range",
     inline: true,
-    locale: "pt",
-    dateFormat: "Y-m-d",
+    locale: window.flatpickr.l10ns?.pt || "default",
     appendTo: host,
+    dateFormat: "Y-m-d",
     onChange(datas) {
-      if (!datas.length) {
-        estado.rascunhoData = filtroDataPadrao();
-      } else if (datas.length === 1) {
-        const d = chaveDataLocal(datas[0]);
-        estado.rascunhoData = { inicio: d, fim: d, preset: null };
-      } else {
-        estado.rascunhoData = { inicio: chaveDataLocal(datas[0]), fim: chaveDataLocal(datas[1]), preset: null };
+      if (!datas.length) estado.rascunhoData = filtroDataPadrao();
+      else {
+        const d1 = chaveDataLocal(datas[0]);
+        const d2 = datas.length > 1 ? chaveDataLocal(datas[1]) : d1;
+        estado.rascunhoData = { inicio: d1 <= d2 ? d1 : d2, fim: d1 <= d2 ? d2 : d1, preset: null };
       }
       desenharUiFiltroData();
     },
   });
 }
 
-function desenharBotaoData() {
-  const botao = $("#btn-filtrar-data");
-  const rotulo = $("#hist-btn-rotulo");
-  const badge = $("#hist-filtro-badge");
-  if (!botao || !rotulo || !badge) return;
-  const ativo = Boolean(estado.filtroData.inicio);
-  const fonte = estado.filtroDataAberto ? estado.rascunhoData : estado.filtroData;
-  botao.setAttribute("aria-expanded", String(estado.filtroDataAberto));
-  botao.classList.toggle("aberto", estado.filtroDataAberto);
-  botao.classList.toggle("com-filtros", ativo);
-  rotulo.textContent = rotuloDoPeriodo(fonte, true);
-  badge.hidden = !fonte.inicio;
-  badge.textContent = "1";
-}
-
 function desenharUiFiltroData() {
-  desenharBotaoData();
+  const ativo = Boolean(estado.filtroData.inicio);
+  const botao = $("#btn-filtrar-data");
+  const badge = $("#hist-filtro-badge");
+  const rotulo = $("#hist-btn-rotulo");
+  if (botao) {
+    botao.setAttribute("aria-expanded", String(estado.filtroDataAberto));
+    botao.classList.toggle("aberto", estado.filtroDataAberto);
+    botao.classList.toggle("com-filtros", ativo);
+  }
+  if (badge) badge.hidden = !ativo;
+  if (rotulo) rotulo.textContent = rotuloDoPeriodo(estado.filtroData, true);
   const resumo = $("#hist-data-resumo");
-  if (resumo) resumo.textContent = rotuloDoPeriodo(estado.rascunhoData, false);
-  document.querySelectorAll("#hist-data-atalhos [data-preset]").forEach((btn) => {
-    const marcado = btn.dataset.preset === estado.rascunhoData.preset || (btn.dataset.preset === "todos" && !estado.rascunhoData.inicio);
-    btn.setAttribute("aria-pressed", String(marcado));
+  if (resumo) resumo.textContent = rotuloDoPeriodo(estado.filtroDataAberto ? estado.rascunhoData : estado.filtroData, false);
+  document.querySelectorAll("#hist-data-atalhos .data-atalho").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.preset === (estado.rascunhoData.preset || (estado.rascunhoData.inicio ? "" : "todos"))));
   });
 }
 
 function abrirFiltroData() {
   const painel = $("#hist-data-painel");
   if (!painel) return;
-  if (timerFecharData) {
-    clearTimeout(timerFecharData);
-    timerFecharData = null;
-  }
+  clearTimeout(timerFecharData);
   estado.rascunhoData = copiarFiltroData(estado.filtroData);
   estado.filtroDataAberto = true;
   garantirCalendarioHistorico();
@@ -479,491 +646,196 @@ function abrirFiltroData() {
   desenharUiFiltroData();
   painel.hidden = false;
   painel.classList.remove("is-closing");
-  void painel.offsetHeight;
+  if (!movimentoReduzido.matches) void painel.offsetHeight;
   painel.classList.add("is-open");
 }
 
 function fecharFiltroData(devolverFoco = false) {
   const painel = $("#hist-data-painel");
-  const botao = $("#btn-filtrar-data");
-  if (!painel || !botao) return;
-  const estavaAberto = estado.filtroDataAberto;
+  if (!estado.filtroDataAberto) return;
   estado.filtroDataAberto = false;
-  if (timerFecharData) {
-    clearTimeout(timerFecharData);
-    timerFecharData = null;
-  }
-  desenharBotaoData();
-  if (!estavaAberto && painel.hidden) return;
+  estado.rascunhoData = copiarFiltroData(estado.filtroData);
+  desenharUiFiltroData();
+  if (!painel) return;
+  clearTimeout(timerFecharData);
   painel.classList.remove("is-open");
   if (movimentoReduzido.matches) {
-    painel.classList.remove("is-closing");
     painel.hidden = true;
+    painel.classList.remove("is-closing");
   } else {
     painel.classList.add("is-closing");
     timerFecharData = setTimeout(() => {
-      painel.classList.remove("is-closing");
       painel.hidden = true;
-      timerFecharData = null;
-    }, 150);
+      painel.classList.remove("is-closing");
+    }, 160);
   }
-  if (devolverFoco) botao.focus();
+  if (devolverFoco) $("#btn-filtrar-data")?.focus();
 }
 
-function renderizarTabelaHistorico() {
+function renderizarListaHistorico() {
   const total = estado.historico.length;
-  const temHistorico = total > 0;
-  $("#hist-vazio").hidden = temHistorico;
-  $("#hist-tabela").hidden = !temHistorico;
-  const barra = $("#hist-filtros");
-  if (barra) barra.hidden = !temHistorico;
-  $("#hist-sub").textContent = temHistorico ? `${plural(total, "análise gravada", "análises gravadas")} · selecione uma para abrir o ranking` : "";
-  if (!temHistorico) return;
+  const totalLlm = estado.historico.filter((i) => i.classificador === "llm").length;
+  const totalRegras = estado.historico.filter((i) => i.classificador === "regras").length;
+  $("#hist-modo-pills").replaceChildren(
+    ...[
+      ["todos", "Todas", total],
+      ["llm", "IA", totalLlm],
+      ["regras", "Regras", totalRegras],
+    ].map(([id, txt, n]) =>
+      el(
+        "button",
+        { type: "button", class: "pill-btn", "data-hist-modo": id, "aria-pressed": String(estado.filtroModoHist === id) },
+        txt,
+        el("span", { class: "n", text: numero(n) }),
+      ),
+    ),
+  );
 
-  const filtrados = historicoFiltrado();
+  const filtrada = historicoFiltrado();
+  const temFiltro = Boolean(estado.filtroData.inicio || estado.buscaHist.trim() || estado.filtroModoHist !== "todos");
+  $("#hist-resumo").textContent = temFiltro ? `Exibindo ${numero(filtrada.length)} de ${plural(total, "análise", "análises")}` : plural(total, "análise", "análises");
   desenharUiFiltroData();
-  const resumo = $("#hist-resumo");
-  if (resumo) {
-    resumo.textContent = estado.filtroData.inicio
-      ? `Exibindo ${numero(filtrados.length)} de ${plural(total, "análise", "análises")}`
-      : plural(total, "análise", "análises");
-  }
-  if (!filtrados.length) {
+
+  if (!filtrada.length) {
     $("#hist-linhas").replaceChildren(
       el(
         "tr",
         { class: "tbl-vazia" },
         el(
           "td",
-          { colspan: String(COLUNAS_DO_HISTORICO.length) },
-          "Nenhuma análise encontrada no período selecionado.",
-          " ",
-          el("button", { type: "button", class: "lnk", "data-acao": "limpar-data", text: "Limpar filtro" }),
+          { colspan: "7" },
+          "Nenhuma análise encontrada com estes filtros. ",
+          el("button", { type: "button", class: "lnk", "data-acao": "limpar-hist", text: "Limpar filtros" }),
         ),
       ),
     );
   } else {
-    desenharLinhasDoHistorico($("#hist-linhas"), filtrados);
+    desenharLinhasHistorico($("#hist-linhas"), filtrada);
   }
-}
-
-function limparFiltroData() {
-  estado.rascunhoData = filtroDataPadrao();
-  estado.filtroData = filtroDataPadrao();
-  sincronizarCalendarioComRascunho();
-  renderizarTabelaHistorico();
-  anunciar("Filtro de data limpo.");
-}
-
-function aplicarFiltroData() {
-  estado.filtroData = copiarFiltroData(estado.rascunhoData);
-  fecharFiltroData(true);
-  renderizarTabelaHistorico();
-  const n = historicoFiltrado().length;
-  anunciar(`Mostrando ${numero(n)} de ${plural(estado.historico.length, "análise", "análises")}.`);
+  desenharBannerComparar($("#hist-comparar"), estado.historico);
 }
 
 async function desenharHistorico() {
-  let lista;
   try {
-    lista = await buscarJson("/api/historico");
+    estado.historico = await buscarJson("/api/historico");
   } catch {
     $("#hist-sub").textContent = "Não consegui ler o histórico. Confira se o servidor está aberto.";
     return;
   }
-  estado.historico = lista;
-  renderizarTabelaHistorico();
+  const vazio = estado.historico.length === 0;
+  $("#hist-vazio").hidden = !vazio;
+  $("#hist-filtros").hidden = vazio;
+  $("#hist-tabela").hidden = vazio;
+  $("#hist-sub").textContent = vazio ? "Nenhuma análise gravada." : `${plural(estado.historico.length, "análise gravada", "análises gravadas")} · selecione uma para abrir o ranking`;
+  if (!vazio) renderizarListaHistorico();
 }
 
-$("#btn-filtrar-data")?.addEventListener("click", () => {
-  if (estado.filtroDataAberto) fecharFiltroData(false);
-  else abrirFiltroData();
+$("#hist-busca")?.addEventListener("input", (e) => {
+  estado.buscaHist = e.target.value;
+  renderizarListaHistorico();
 });
-
-$("#hist-data-painel")?.addEventListener("click", (evento) => evento.stopPropagation());
-
-$("#hist-data-atalhos")?.addEventListener("click", (evento) => {
-  const btn = evento.target.closest("[data-preset]");
+$("#hist-modo-pills")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-hist-modo]");
+  if (!btn) return;
+  estado.filtroModoHist = btn.dataset.histModo;
+  renderizarListaHistorico();
+});
+$("#btn-filtrar-data")?.addEventListener("click", () => (estado.filtroDataAberto ? fecharFiltroData(false) : abrirFiltroData()));
+$("#hist-data-painel")?.addEventListener("click", (e) => e.stopPropagation());
+$("#hist-data-atalhos")?.addEventListener("click", (e) => {
+  const btn = e.target.closest(".data-atalho");
   if (!btn) return;
   estado.rascunhoData = intervaloDoPreset(btn.dataset.preset);
   sincronizarCalendarioComRascunho();
   desenharUiFiltroData();
 });
-
 $("#btn-mes-inteiro")?.addEventListener("click", () => {
   garantirCalendarioHistorico();
-  const hoje = new Date();
-  const ano = fpHistorico ? fpHistorico.currentYear : hoje.getFullYear();
-  const mes = fpHistorico ? fpHistorico.currentMonth : hoje.getMonth();
-  const d1 = new Date(ano, mes, 1);
-  const d2 = ultimoDiaDoMes(ano, mes);
-  estado.rascunhoData = { inicio: chaveDataLocal(d1), fim: chaveDataLocal(d2), preset: null };
+  const ano = fpHistorico ? fpHistorico.currentYear : new Date().getFullYear();
+  const mes = fpHistorico ? fpHistorico.currentMonth : new Date().getMonth();
+  estado.rascunhoData = { inicio: chaveDataLocal(new Date(ano, mes, 1)), fim: chaveDataLocal(ultimoDiaDoMes(ano, mes)), preset: null };
   sincronizarCalendarioComRascunho();
   desenharUiFiltroData();
 });
-
 $("#btn-ano-inteiro")?.addEventListener("click", () => {
   garantirCalendarioHistorico();
   const ano = fpHistorico ? fpHistorico.currentYear : new Date().getFullYear();
-  const d1 = new Date(ano, 0, 1);
-  const d2 = new Date(ano, 11, 31);
-  estado.rascunhoData = { inicio: chaveDataLocal(d1), fim: chaveDataLocal(d2), preset: null };
+  estado.rascunhoData = { inicio: chaveDataLocal(new Date(ano, 0, 1)), fim: chaveDataLocal(new Date(ano, 11, 31)), preset: null };
   sincronizarCalendarioComRascunho();
   desenharUiFiltroData();
 });
-
-$("#btn-limpar-data")?.addEventListener("click", limparFiltroData);
-$("#btn-aplicar-data")?.addEventListener("click", aplicarFiltroData);
-
-async function abrirAnalise(id) {
-  let analise;
-  try {
-    analise = await buscarJson(`/api/historico/${encodeURIComponent(id)}`);
-  } catch {
-    return anunciar("Não consegui abrir esta análise.");
-  }
-  estado.ranking = analise.ranking;
-  estado.modoDoRanking = analise.classificador;
-  estado.metaDoRanking = { modelo: analise.modelo, versao_prompt: analise.versao_prompt };
-  estado.doHistorico = analise.data;
-  estado.nomeArquivo = analise.arquivo;
-  estado.filtros = filtrosPadrao();
-  estado.rascunhoFiltros = filtrosPadrao();
-  fecharFiltros(false);
-  estado.detFechado = false;
-  estado.selId = analise.ranking[0]?.lead_id ?? null;
-  estado.feitos = analise.ranking.length;
-  estado.doCache = analise.ranking.filter((lead) => lead.do_cache).length;
-  irPara("nova");
-  desenharTudo();
-  anunciar(`Análise de ${dataCurta(analise.data)} aberta, com ${analise.ranking.length} leads.`);
-}
+$("#btn-limpar-data")?.addEventListener("click", () => {
+  estado.filtroData = filtroDataPadrao();
+  estado.rascunhoData = filtroDataPadrao();
+  sincronizarCalendarioComRascunho();
+  fecharFiltroData(false);
+  renderizarListaHistorico();
+});
+$("#btn-aplicar-data")?.addEventListener("click", () => {
+  estado.filtroData = copiarFiltroData(estado.rascunhoData);
+  fecharFiltroData(false);
+  renderizarListaHistorico();
+});
 
 document.querySelectorAll("#ultimas, #hist-linhas").forEach((corpo) =>
   corpo.addEventListener("click", (evento) => {
-    if (evento.target.closest('[data-acao="limpar-data"]')) return limparFiltroData();
+    if (evento.target.closest('[data-acao="limpar-hist"]')) {
+      estado.buscaHist = "";
+      if ($("#hist-busca")) $("#hist-busca").value = "";
+      estado.filtroModoHist = "todos";
+      estado.filtroData = filtroDataPadrao();
+      estado.rascunhoData = filtroDataPadrao();
+      return renderizarListaHistorico();
+    }
     const linha = evento.target.closest("tr[data-id]");
-    if (linha) abrirAnalise(linha.dataset.id);
+    if (linha) irPara(`analisados/${encodeURIComponent(linha.dataset.id)}`);
   }),
 );
 
-// ---------- etapa 1: arquivo ----------
+// ---------- 3 & 4. Analisados · Ranking (#/analisados/<id>) ----------
 
-async function carregarArquivo(arquivo, nome) {
-  if (!estado.info) return mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.");
-  const texto = (await arquivo.text()).replace(/^﻿/, "");
-  const linhas = texto.split(/\r?\n/).filter((linha) => linha.trim());
-  const colunas = (linhas[0] || "").split(";");
+const ALTURA_LINHA_LEAD = 60;
+const FOLGA_LINHAS = 4;
+let rafScrollTabela = 0;
 
-  estado.arquivo = arquivo;
-  estado.nomeArquivo = nome;
-  estado.linhas = Math.max(linhas.length - 1, 0);
-  estado.ranking = null;
-  estado.doHistorico = null;
+function carregarAnaliseNaTelaRanking(analise) {
+  estado.analiseId = analise.id || "local";
+  estado.analiseAtual = analise;
+  estado.ranking = analise.ranking || [];
+  estado.contatosLocais = analise.contatos_locais || {};
+  estado.modoDoRanking = analise.classificador;
+  estado.metaDoRanking = { modelo: analise.modelo, versao_prompt: analise.versao_prompt };
+  estado.doHistorico = analise.data;
+  estado.nomeArquivo = analise.arquivo || "leads.csv";
+  estado.buscaRank = "";
+  if ($("#rank-busca")) $("#rank-busca").value = "";
+  estado.ordemAval = "padrao";
   estado.filtros = filtrosPadrao();
   estado.rascunhoFiltros = filtrosPadrao();
   fecharFiltros(false);
   estado.detFechado = false;
-  estado.selId = null;
-
-  $("#arq-nome").textContent = nome;
-  $("#arq-conta").textContent = `${plural(estado.linhas, "linha", "linhas")} · ${plural(colunas.length, "coluna", "colunas")}`;
-  const enviadas = new Set(estado.info.colunas_enviadas);
-  const simOuNao = new Set(estado.info.colunas_sim_ou_nao);
-  $("#arq-colunas").replaceChildren(
-    ...colunas.map((coluna) => {
-      if (enviadas.has(coluna)) return el("span", { text: coluna });
-      if (simOuNao.has(coluna)) return el("span", { class: "simnao", text: `${coluna} · sim/não` });
-      return el("span", { class: "off", text: coluna });
-    }),
-  );
-  $("#resumo-arquivo").hidden = false;
-  $("#aviso-erro").hidden = true;
-  const avisoArq = $("#aviso-exemplo-arq");
-  if (avisoArq) {
-    const ehExemplo = nome === "leads_ficticios.csv";
-    avisoArq.hidden = !ehExemplo;
-    if (ehExemplo) {
-      avisoArq.replaceChildren(
-        el("b", { text: "DADOS DE TESTE" }),
-        " Estas 30 empresas não são reais. Elas foram criadas apenas para testar as ferramentas do Vitra.",
-      );
-    }
-  }
-  anunciar(`Arquivo ${nome} carregado, com ${estado.linhas} linhas.`);
-  desenharTudo();
+  estado.selId = estado.ranking[0]?.lead_id ?? null;
+  desenharRanking();
 }
 
-$("#arquivo").addEventListener("change", (evento) => {
-  const arquivo = evento.target.files[0];
-  if (arquivo) carregarArquivo(arquivo, arquivo.name);
-});
-
-$("#exemplo").addEventListener("click", async () => {
-  const resposta = await fetch("/api/exemplo");
-  if (!resposta.ok) return mostrarErro("Não consegui carregar os dados de exemplo.");
-  carregarArquivo(await resposta.blob(), "leads_ficticios.csv");
-});
-
-const area = $("#drop");
-area.addEventListener("dragover", (evento) => {
-  evento.preventDefault();
-  area.classList.add("sobre");
-});
-area.addEventListener("dragleave", () => area.classList.remove("sobre"));
-area.addEventListener("drop", (evento) => {
-  evento.preventDefault();
-  area.classList.remove("sobre");
-  const arquivo = evento.dataTransfer.files[0];
-  if (arquivo) carregarArquivo(arquivo, arquivo.name);
-});
-
-// ---------- etapa 2: modo e chave (tela Configuração) ----------
-
-function desenharModo() {
-  const info = estado.info;
-  const llm = modoEscolhido() === "llm";
-  $("#bloco-chave").hidden = !llm;
-  $("#aviso-limites").hidden = !llm;
-  $("#nav-modo").textContent = `v${info.versao} · ${llm ? info.modelo : "Regras em código"}`;
-  $("#nota-modo").textContent = llm
-    ? `A LLM (${info.modelo}) aplica o critério do prompt ${info.versao_prompt} e escreve o motivo de cada lead. É uma ferramenta auxiliar: IAs podem cometer erros.`
-    : "As regras do especialista, em código. Sem chave, sem internet e sem limite. Ferramenta auxiliar para priorizar contatos.";
-  $("#nota-chave").textContent = info.chave_no_env
-    ? "Há uma chave no arquivo .env da sua máquina. Este campo é opcional. O servidor não salva a chave."
-    : "Cole a sua chave gratuita do Groq. Ela vale só para este pedido. O servidor não salva a chave.";
-  $("#aviso-limites").replaceChildren(
-    el("b", { text: "CUIDADO" }),
-    " ",
-    `A chave gratuita aceita ${numero(info.pedidos_por_dia)} pedidos por dia e ${numero(info.tokens_por_minuto)} tokens por minuto. ` +
-      `Cada lead novo gasta um pedido. Um CSV com mais de ${numero(info.pedidos_por_dia)} leads novos não termina em um dia. ` +
-      "Na prática, cerca de 90 a 100 leads novos levam de 12 a 14 minutos por causa das pausas do limite por minuto. " +
-      "Leads já classificados vêm do cache. O modo regras não tem limite.",
-  );
-}
-
-function desenharSistema() {
-  const info = estado.info;
-  const linha = (rotulo, valor) => [el("dt", { text: rotulo }), el("dd", { text: valor })];
-  $("#sistema").replaceChildren(
-    ...linha("versão", `v${info.versao}`),
-    ...linha("modelo", info.modelo),
-    ...linha("prompt", info.versao_prompt),
-    ...linha("chave no .env", simNao(info.chave_no_env)),
-    ...linha("campos enviados", numero(info.campos_para_llm.length)),
-  );
-  $("#campos").replaceChildren(...info.campos_para_llm.map((campo) => el("span", { text: campo })));
-}
-
-document.querySelectorAll("input[name=classificador]").forEach((radio) => radio.addEventListener("change", desenharTudo));
-$("#chave").addEventListener("input", desenharEtapas);
-
-// ---------- etapa 3: classificar ----------
-
-function tratarEvento(evento) {
-  estado.ultimoEvento = Date.now();
-  $("#aviso-espera").hidden = true;
-  if (evento.erro) return mostrarErro(evento.erro);
-  if (evento.ranking) {
-    estado.ranking = evento.ranking;
-    estado.modoDoRanking = modoEscolhido();
-    estado.metaDoRanking = { modelo: estado.info.modelo, versao_prompt: estado.info.versao_prompt };
-    estado.doHistorico = null;
-    estado.filtros = filtrosPadrao();
-    estado.rascunhoFiltros = filtrosPadrao();
-    fecharFiltros(false);
-    estado.detFechado = false;
-    estado.selId = evento.ranking[0]?.lead_id ?? null;
-    estado.feitos = evento.ranking.length;
-    estado.doCache = evento.ranking.filter((lead) => lead.do_cache).length;
-    const gravado = evento.historico_id ? " Gravado no histórico." : " Não consegui gravar no histórico.";
-    return anunciar(`Ranking pronto, com ${evento.ranking.length} leads.${gravado}`);
-  }
-  estado.feitos = evento.feitos;
-  if (evento.do_cache) estado.doCache += 1;
-  $("#prog").max = evento.total;
-  $("#prog").value = evento.feitos;
-  $("#prog-conta").textContent = `${evento.feitos}/${evento.total}`;
-  desenharEtapas();
-}
-
-async function classificar() {
-  if (estado.ocupado || $("#classificar").disabled) return;
-  estado.ocupado = true;
-  estado.feitos = 0;
-  estado.doCache = 0;
-  estado.ultimoEvento = Date.now();
-  $("#aviso-erro").hidden = true;
-  $("#prog").value = 0;
-  $("#prog-conta").textContent = "";
-  desenharTudo();
-  anunciar("Classificação iniciada.");
-
-  const corpo = new FormData();
-  corpo.append("arquivo", estado.arquivo, estado.nomeArquivo);
-  corpo.append("classificador", modoEscolhido());
-  const chave = $("#chave").value.trim();
-  if (modoEscolhido() === "llm" && chave) corpo.append("chave", chave);
-
-  let cancelada = false;
-  estado.abortador = new AbortController();
+async function abrirAnalisePorId(id, navegar = true) {
+  if (navegar) return irPara(`analisados/${encodeURIComponent(id)}`);
   try {
-    const resposta = await fetch("/classificar", { method: "POST", body: corpo, signal: estado.abortador.signal });
-    if (!resposta.ok) {
-      const detalhe = (await resposta.json().catch(() => null))?.detail;
-      mostrarErro(typeof detalhe === "string" ? detalhe : `O servidor recusou o pedido (erro ${resposta.status}).`);
-    } else {
-      // A resposta chega aos poucos, uma linha JSON por lead.
-      const leitor = resposta.body.getReader();
-      const decodificador = new TextDecoder();
-      let resto = "";
-      for (;;) {
-        const { value, done } = await leitor.read();
-        if (done) break;
-        resto += decodificador.decode(value, { stream: true });
-        const partes = resto.split("\n");
-        resto = partes.pop();
-        partes.filter((parte) => parte.trim()).forEach((parte) => tratarEvento(JSON.parse(parte)));
-      }
-      if (resto.trim()) tratarEvento(JSON.parse(resto));
-    }
-  } catch (erro) {
-    if (erro?.name === "AbortError") {
-      cancelada = true;
-    } else {
-      mostrarErro("A conexão com o servidor caiu. Os leads já classificados estão no cache. Classifique de novo.");
-    }
-  }
-  estado.abortador = null;
-  estado.ocupado = false;
-  if (cancelada) {
-    $("#prog").value = 0;
-    $("#prog-conta").textContent = "";
-    $("#aviso-espera").replaceChildren(
-      el("b", { text: "CANCELADO" }),
-      " Classificação interrompida. Os leads já processados ficaram salvos no cache.",
-    );
-    $("#aviso-espera").hidden = false;
-    anunciar("Classificação cancelada.");
-  } else {
-    $("#aviso-espera").hidden = true;
-  }
-  desenharTudo();
-}
-
-function cancelarClassificacao() {
-  if (estado.ocupado) {
-    estado.abortador?.abort();
-    return;
-  }
-  if (!estado.arquivo) return;
-  estado.arquivo = null;
-  estado.linhas = 0;
-  if (!estado.ranking) estado.nomeArquivo = "";
-  $("#arquivo").value = "";
-  $("#resumo-arquivo").hidden = true;
-  const avisoArq = $("#aviso-exemplo-arq");
-  if (avisoArq) avisoArq.hidden = true;
-  $("#aviso-erro").hidden = true;
-  $("#aviso-espera").hidden = true;
-  $("#prog").value = 0;
-  $("#prog-conta").textContent = "";
-  desenharTudo();
-  anunciar("Envio de arquivo cancelado.");
-}
-
-$("#classificar").addEventListener("click", classificar);
-$("#cancelar-classificacao")?.addEventListener("click", cancelarClassificacao);
-
-// Sem notícia por alguns segundos, a causa provável é a espera do limite por minuto.
-setInterval(() => {
-  const parado = Math.round((Date.now() - estado.ultimoEvento) / 1000);
-  if (!estado.ocupado || parado < 6) return;
-  $("#aviso-espera").replaceChildren(
-    el("b", { text: "CUIDADO" }),
-    " ",
-    `Sem resposta há ${parado} s. A API deve estar pedindo espera pelo limite por minuto. O que já foi classificado está no cache.`,
-  );
-  $("#aviso-espera").hidden = false;
-}, 1000);
-
-// Estimativa baseada na medição real na chave gratuita do Groq (92 leads novos em 12 a 14 min).
-function estimativaTempo(linhas) {
-  if (linhas <= 15) return "No modo LLM gratuito, até 15 leads novos costumam terminar em menos de 2 min. Leads já no cache são imediatos.";
-  const min = Math.max(1, Math.round((linhas * 7.8) / 60));
-  const max = Math.max(min + 1, Math.round((linhas * 9.2) / 60));
-  return `No modo LLM gratuito, ${plural(linhas, "lead novo pode", "leads novos podem")} levar cerca de ${min} a ${max} min (pausas do limite por minuto). Leads já no cache são imediatos.`;
-}
-
-// ---------- etapas ----------
-
-function desenharEtapas() {
-  const info = estado.info;
-  const llm = modoEscolhido() === "llm";
-  const temChave = Boolean($("#chave").value.trim());
-  const feito = {
-    1: Boolean(estado.arquivo),
-    2: !llm || temChave || info.chave_no_env,
-    3: Boolean(estado.ranking),
-    4: false,
-  };
-  const texto = {
-    1: estado.arquivo ? plural(estado.linhas, "linha lida", "linhas lidas") : "nenhum arquivo",
-    2: !llm ? "regras, sem chave" : temChave ? "chave só neste pedido" : info.chave_no_env ? "chave do arquivo .env" : "falta a chave",
-    3: estado.ocupado
-      ? `classificando ${estado.feitos} de ${estado.linhas}`
-      : estado.ranking
-        ? `${estado.feitos} leads` + (estado.modoDoRanking === "llm" ? ` · ${estado.doCache} do cache` : "")
-        : "aguardando",
-    4: estado.ranking ? "ranking pronto" : "depois da classificação",
-  };
-  const atual = [1, 2, 3, 4].find((n) => !feito[n]);
-  document.querySelectorAll(".stp").forEach((item) => {
-    const n = Number(item.dataset.etapa);
-    item.classList.toggle("done", feito[n]);
-    item.classList.toggle("on", n === atual);
-    item.querySelector(".c").textContent = feito[n] ? "✓" : n;
-    item.querySelector("small").textContent = texto[n];
-    if (n === atual) item.setAttribute("aria-current", "step");
-    else item.removeAttribute("aria-current");
-  });
-
-  const botao = $("#classificar");
-  botao.disabled = estado.ocupado || !feito[1] || !feito[2];
-  const botaoCancelar = $("#cancelar-classificacao");
-  if (botaoCancelar) botaoCancelar.hidden = !(estado.ocupado || Boolean(estado.arquivo));
-  // Um só botão principal por tela: "Classificar" antes do ranking, "Baixar" depois.
-  botao.className = estado.ranking ? "btn btn-sec" : "btn btn-pri";
-  botao.firstChild.textContent = estado.ocupado ? "Classificando… " : estado.ranking ? "Classificar de novo " : "Classificar ";
-  $("#prog-rotulo").textContent = llm ? `prompt ${info.versao_prompt} · temp 0` : "regras em código";
-  const notaTempo = $("#nota-tempo");
-  if (notaTempo) {
-    const mostrarTempo = llm && Boolean(estado.arquivo) && estado.linhas > 0 && !estado.ocupado;
-    notaTempo.hidden = !mostrarTempo;
-    if (mostrarTempo) notaTempo.textContent = estimativaTempo(estado.linhas);
-  }
-  const avisoSemChave = $("#aviso-sem-chave");
-  if (avisoSemChave) {
-    const semChave = llm && !temChave && !info.chave_no_env;
-    avisoSemChave.hidden = !semChave;
-    if (semChave) {
-      avisoSemChave.replaceChildren(
-        el("b", { text: "CHAVE PRÓPRIA" }),
-        " Para classificar com IA, informe a sua chave gratuita do Groq em ",
-        el("a", { class: "lnk", href: "#/config", text: "Configuração" }),
-        " (ou troque para o modo Regras, que roda offline e sem chave).",
-      );
-    }
+    const analise = await buscarJson(`/api/historico/${encodeURIComponent(id)}`);
+    carregarAnaliseNaTelaRanking(analise);
+    anunciar(`Análise de ${dataCurta(analise.data)} aberta, com ${analise.ranking.length} leads.`);
+  } catch {
+    $("#sub").textContent = "Não consegui abrir esta análise.";
+    estado.ranking = [];
+    desenharRanking();
   }
 }
-
-// ---------- etapa 4: ranking ----------
-
-let timerFecharFiltros = null;
 
 function listaFiltrada() {
   const f = estado.filtros;
-  return (estado.ranking || []).filter((lead) => {
+  const q = estado.buscaRank.trim().toLowerCase();
+  const base = (estado.ranking || []).filter((lead) => {
+    if (q && !`${lead.empresa || ""} ${lead.categoria || ""} ${lead.bairro || ""} ${lead.cidade || ""}`.toLowerCase().includes(q)) return false;
     if (f.prioridade === "div") {
       if (!diverge(lead)) return false;
     } else if (f.prioridade !== "todos") {
@@ -980,75 +852,158 @@ function listaFiltrada() {
     if (f.contatos.includes("instagram") && !lead.tem_instagram) return false;
     return true;
   });
+  if (estado.ordemAval === "desc") return [...base].sort((a, b) => (b.avaliacoes || 0) - (a.avaliacoes || 0));
+  if (estado.ordemAval === "asc") return [...base].sort((a, b) => (a.avaliacoes || 0) - (b.avaliacoes || 0));
+  return base;
 }
 
-function desenharBotaoFiltro() {
-  const botao = $("#btn-filtrar");
-  const badge = $("#filtro-badge");
-  if (!botao || !badge) return;
-  const ativosAplicados = contarFiltrosAtivos(estado.filtros);
-  const ativosMostrados = estado.filtrosAberto ? contarFiltrosAtivos(estado.rascunhoFiltros) : ativosAplicados;
-  botao.setAttribute("aria-expanded", String(estado.filtrosAberto));
-  botao.classList.toggle("aberto", estado.filtrosAberto);
-  botao.classList.toggle("com-filtros", ativosAplicados > 0);
-  badge.hidden = ativosMostrados === 0;
-  badge.textContent = numero(ativosMostrados);
+function desenharKpisRanking() {
+  const leads = estado.ranking || [];
+  const llm = estado.modoDoRanking === "llm";
+  const bons = leads.filter((l) => l.bom_lead).length;
+  const pctBons = porcento(bons, leads.length);
+  const divs = llm ? leads.filter(diverge).length : 0;
+  const cache = leads.filter((l) => l.do_cache).length;
+  const pedidos = llm ? leads.length - cache : 0;
+
+  const kpiBons = el(
+    "button",
+    { type: "button", class: `rkpi${estado.filtros.status === "bons" ? " ativo-filtro" : ""}` },
+    el("div", { class: "rkpi-topo" }, el("span", { class: "rkpi-topo-esq", text: "Bons leads" }), iconeSvg("i-chevron-right")),
+    el("div", { class: "rkpi-val" }, numero(bons), el("span", { class: "rkpi-pct", text: `${pctBons}%` })),
+    el("div", { class: "kpi-barra" }, el("span", { style: `width:${pctBons}%` })),
+    el("span", { class: "rkpi-sub", text: "Clique para filtrar" }),
+  );
+  kpiBons.addEventListener("click", () => {
+    estado.filtros.status = estado.filtros.status === "bons" ? null : "bons";
+    estado.rascunhoFiltros = copiarFiltros(estado.filtros);
+    desenharRanking();
+  });
+
+  let kpiDiv;
+  if (llm) {
+    kpiDiv = el(
+      "button",
+      { type: "button", class: `rkpi${divs > 0 ? " destaque-azul" : ""}${estado.filtros.prioridade === "div" ? " ativo-filtro" : ""}` },
+      el("div", { class: "rkpi-topo" }, el("span", { class: "rkpi-topo-esq" }, iconeSvg("i-alert-triangle"), "Divergências"), iconeSvg("i-chevron-right")),
+      el("div", { class: "rkpi-val", text: numero(divs) }),
+      el("span", { class: "rkpi-sub", text: divs > 0 ? "IA discorda das regras · revisar" : "IA e regras concordam em tudo" }),
+    );
+    kpiDiv.addEventListener("click", () => {
+      estado.filtros.prioridade = estado.filtros.prioridade === "div" ? "todos" : "div";
+      estado.rascunhoFiltros = copiarFiltros(estado.filtros);
+      desenharRanking();
+    });
+  } else {
+    kpiDiv = el(
+      "div",
+      { class: "rkpi" },
+      el("div", { class: "rkpi-topo" }, el("span", { class: "rkpi-topo-esq" }, iconeSvg("i-alert-triangle"), "Divergências")),
+      el("div", { class: "rkpi-val", text: "—" }),
+      el("span", { class: "rkpi-sub", text: "só no modo Normal (IA)" }),
+    );
+  }
+
+  $("#metricas").replaceChildren(
+    el(
+      "div",
+      { class: "rkpi" },
+      el("div", { class: "rkpi-topo" }, el("span", { class: "rkpi-topo-esq", text: "Leads" })),
+      el("div", { class: "rkpi-val", text: numero(leads.length) }),
+      el("span", { class: "rkpi-sub", text: estado.nomeArquivo }),
+    ),
+    kpiBons,
+    kpiDiv,
+    el(
+      "div",
+      { class: "rkpi" },
+      el("div", { class: "rkpi-topo" }, el("span", { class: "rkpi-topo-esq", text: "Pedidos à API" })),
+      el("div", { class: "rkpi-val", text: numero(pedidos) }),
+      el("span", { class: "rkpi-sub", text: llm ? `de ${numero(estado.info?.pedidos_por_dia || 1000)} por dia · ${numero(cache)} do cache` : "modo regras, sem custo" }),
+    ),
+  );
 }
 
-function desenharFiltros(filtrados = listaFiltrada()) {
+function desenharChipsRapidosRanking() {
+  const leads = estado.ranking || [];
+  const llm = estado.modoDoRanking === "llm";
+  const f = estado.filtros;
+  const semFiltros = contarFiltrosAtivos(f) === 0;
+  const p1 = leads.filter((l) => l.bom_lead && l.prioridade === 1).length;
+  const bons = leads.filter((l) => l.bom_lead).length;
+  const divs = llm ? leads.filter(diverge).length : 0;
+  const semSite = leads.filter((l) => !(l.tem_site && !l.site_so_rede_social)).length;
+
+  const chip = (id, rotulo, contagem, ativo, dot = false) =>
+    el(
+      "button",
+      { type: "button", class: "pill-btn", "data-quick": id, "aria-pressed": String(ativo) },
+      dot ? el("span", { class: "dot-azul", "aria-hidden": "true" }) : null,
+      rotulo,
+      el("span", { class: "n", text: numero(contagem) }),
+    );
+
+  const itens = [chip("todos", "Todos", leads.length, semFiltros)];
+  if (llm) {
+    itens.push(
+      chip("p1", "P1", p1, f.prioridade === "p1"),
+      chip("bons", "Bons leads", bons, f.status === "bons"),
+      chip("div", "Divergências", divs, f.prioridade === "div", true),
+      chip("sem_site", "Sem site", semSite, f.site === "sem"),
+    );
+  } else {
+    itens.push(chip("bons", "Bons leads", bons, f.status === "bons"));
+  }
+  $("#rank-chips-rapidos").replaceChildren(...itens);
+}
+
+let timerFecharFiltros = null;
+
+function desenharFiltrosPopover() {
   const leads = estado.ranking || [];
   const llm = estado.modoDoRanking === "llm";
   const r = estado.rascunhoFiltros;
-  const bons = leads.filter((lead) => lead.bom_lead).length;
-  const divergencias = leads.filter(diverge).length;
-  const conta = (prioridade) => leads.filter((lead) => lead.bom_lead && lead.prioridade === prioridade).length;
+  const ativosAplicados = contarFiltrosAtivos(estado.filtros);
+  const ativosMostrados = estado.filtrosAberto ? contarFiltrosAtivos(r) : ativosAplicados;
 
-  desenharBotaoFiltro();
-  const ativosRascunho = contarFiltrosAtivos(r);
-  const rotuloAtivos = $("#filtros-ativos");
-  if (rotuloAtivos) rotuloAtivos.textContent = plural(ativosRascunho, "ativo", "ativos");
-
-  const resumo = $("#bar-resumo");
-  if (resumo) {
-    const ativosAplicados = contarFiltrosAtivos(estado.filtros);
-    resumo.textContent =
-      ativosAplicados > 0 ? `Exibindo ${numero(filtrados.length)} de ${plural(leads.length, "lead", "leads")}` : plural(leads.length, "lead", "leads");
+  const botao = $("#btn-filtrar");
+  const badge = $("#filtro-badge");
+  if (botao) {
+    botao.setAttribute("aria-expanded", String(estado.filtrosAberto));
+    botao.classList.toggle("aberto", estado.filtrosAberto);
+    botao.classList.toggle("com-filtros", ativosAplicados > 0);
   }
+  if (badge) {
+    badge.hidden = ativosMostrados === 0;
+    badge.textContent = numero(ativosMostrados);
+  }
+  const rotuloAtivos = $("#filtros-ativos");
+  if (rotuloAtivos) rotuloAtivos.textContent = plural(contarFiltrosAtivos(r), "ativo", "ativos");
 
-  const corpo = $("#filtros-corpo");
-  if (!corpo) return;
-
-  const criarChip = (grupo, valor, rotulo, ativo, contagem = null) =>
+  const conta = (p) => leads.filter((l) => l.bom_lead && l.prioridade === p).length;
+  const criarChip = (grupo, valor, rotulo, ativo, n = null) =>
     el(
       "button",
       { type: "button", class: "chip", "data-grupo": grupo, "data-valor": valor, "aria-pressed": String(ativo) },
       rotulo,
-      contagem != null ? el("span", { class: "n", text: numero(contagem) }) : null,
+      n != null ? el("span", { class: "n", text: numero(n) }) : null,
     );
+  const criarGrupo = (titulo, chips) => el("div", { class: "filtro-grupo" }, el("p", { class: "eyebrow", text: titulo }), el("div", { class: "filtro-chips" }, ...chips));
 
-  const criarGrupo = (titulo, chips) =>
-    el("div", { class: "filtro-grupo" }, el("div", { class: "eyebrow", text: titulo }), el("div", { class: "filtro-chips" }, ...chips));
-
-  const chipsPrioridade = [
+  const chipsPrio = [
     criarChip("prioridade", "todos", "Todos", r.prioridade === "todos", leads.length),
     criarChip("prioridade", "p1", "Prioridade 1", r.prioridade === "p1", conta(1)),
     criarChip("prioridade", "p2", "Prioridade 2", r.prioridade === "p2", conta(2)),
     criarChip("prioridade", "p3", "Prioridade 3", r.prioridade === "p3", conta(3)),
   ];
-  if (llm) chipsPrioridade.push(criarChip("prioridade", "div", "Divergências", r.prioridade === "div", divergencias));
+  if (llm) chipsPrio.push(criarChip("prioridade", "div", "Divergências", r.prioridade === "div", leads.filter(diverge).length));
 
-  corpo.replaceChildren(
-    criarGrupo("Prioridades e divergências", chipsPrioridade),
-    criarGrupo("Site", [
-      criarChip("site", "com", "Tem site", r.site === "com"),
-      criarChip("site", "sem", "Sem site", r.site === "sem"),
-    ]),
-    criarGrupo("Nota", [
-      criarChip("nota", "alta", "Nota 4,5+", r.nota === "alta"),
-      criarChip("nota", "baixa", "Nota 4,5-", r.nota === "baixa"),
-    ]),
+  $("#filtros-corpo").replaceChildren(
+    criarGrupo("Prioridades e divergências", chipsPrio),
+    criarGrupo("Site", [criarChip("site", "com", "Tem site", r.site === "com"), criarChip("site", "sem", "Sem site", r.site === "sem")]),
+    criarGrupo("Nota", [criarChip("nota", "alta", "Nota 4,5+", r.nota === "alta"), criarChip("nota", "baixa", "Nota 4,5-", r.nota === "baixa")]),
     criarGrupo("Status do lead", [
-      criarChip("status", "bons", "Bons leads", r.status === "bons", bons),
+      criarChip("status", "bons", "Bons leads", r.status === "bons", leads.filter((l) => l.bom_lead).length),
       criarChip("status", "descartados", "Descartados", r.status === "descartados"),
     ]),
     criarGrupo("Contato", [
@@ -1062,177 +1017,111 @@ function desenharFiltros(filtrados = listaFiltrada()) {
 function posicionarPainelFiltros() {
   const painel = $("#filtros-painel");
   const botao = $("#btn-filtrar");
-  const main = $("#tela-nova .main");
-  if (!painel || !botao || !main) return;
-  const rb = botao.getBoundingClientRect();
-  const rm = main.getBoundingClientRect();
-  const limiteInferior = Math.min(window.innerHeight, rm.bottom);
-  const limiteSuperior = Math.max(0, rm.top);
-  const espacoAbaixo = Math.floor(limiteInferior - rb.bottom - 16);
-  const espacoAcima = Math.floor(rb.top - limiteSuperior - 16);
-  const abrirAcima = espacoAbaixo < 360 && espacoAcima > espacoAbaixo;
-  painel.classList.toggle("acima", abrirAcima);
-  const disponivel = abrirAcima ? espacoAcima : espacoAbaixo;
-  painel.style.maxHeight = `${Math.max(220, Math.min(620, disponivel))}px`;
+  if (!painel || !botao || painel.hidden) return;
+  const r = botao.getBoundingClientRect();
+  painel.classList.toggle("acima", window.innerHeight - r.bottom < 360 && r.top > window.innerHeight - r.bottom);
 }
 
 function abrirFiltros() {
-  if (!estado.ranking) return;
   const painel = $("#filtros-painel");
   if (!painel) return;
-  if (timerFecharFiltros) {
-    clearTimeout(timerFecharFiltros);
-    timerFecharFiltros = null;
-  }
+  clearTimeout(timerFecharFiltros);
   estado.rascunhoFiltros = copiarFiltros(estado.filtros);
   estado.filtrosAberto = true;
+  desenharFiltrosPopover();
   painel.hidden = false;
   painel.classList.remove("is-closing");
-  desenharFiltros();
   posicionarPainelFiltros();
-  void painel.offsetHeight;
+  if (!movimentoReduzido.matches) void painel.offsetHeight;
   painel.classList.add("is-open");
 }
 
 function fecharFiltros(devolverFoco = false) {
   const painel = $("#filtros-painel");
-  const botao = $("#btn-filtrar");
-  if (!painel || !botao) return;
-  const estavaAberto = estado.filtrosAberto;
+  if (!estado.filtrosAberto) return;
   estado.filtrosAberto = false;
-  if (timerFecharFiltros) {
-    clearTimeout(timerFecharFiltros);
-    timerFecharFiltros = null;
-  }
-  if (estado.ranking) desenharBotaoFiltro();
-  else {
-    botao.setAttribute("aria-expanded", "false");
-    botao.classList.remove("aberto", "com-filtros");
-  }
-  if (!estavaAberto && painel.hidden) return;
+  estado.rascunhoFiltros = copiarFiltros(estado.filtros);
+  desenharFiltrosPopover();
+  if (!painel) return;
+  clearTimeout(timerFecharFiltros);
   painel.classList.remove("is-open");
   if (movimentoReduzido.matches) {
-    painel.classList.remove("is-closing");
     painel.hidden = true;
+    painel.classList.remove("is-closing");
   } else {
     painel.classList.add("is-closing");
     timerFecharFiltros = setTimeout(() => {
-      painel.classList.remove("is-closing");
       painel.hidden = true;
-      timerFecharFiltros = null;
-    }, 150);
+      painel.classList.remove("is-closing");
+    }, 160);
   }
-  if (devolverFoco) botao.focus();
-}
-
-function limparFiltros() {
-  estado.rascunhoFiltros = filtrosPadrao();
-  estado.filtros = filtrosPadrao();
-  const lista = listaFiltrada();
-  if (!lista.some((lead) => lead.lead_id === estado.selId)) estado.selId = lista[0]?.lead_id ?? null;
-  desenharRanking();
-  anunciar("Filtros limpos.");
+  if (devolverFoco) $("#btn-filtrar")?.focus();
 }
 
 function aplicarFiltros() {
   estado.filtros = copiarFiltros(estado.rascunhoFiltros);
-  const lista = listaFiltrada();
-  if (!lista.some((lead) => lead.lead_id === estado.selId)) estado.selId = lista[0]?.lead_id ?? null;
-  fecharFiltros(true);
+  fecharFiltros(false);
   desenharRanking();
-  anunciar(`Mostrando ${numero(lista.length)} de ${plural(estado.ranking.length, "lead", "leads")}.`);
 }
 
-function seloPrioridade(lead) {
-  return el("span", { class: `prio p${lead.prioridade}`, title: `Prioridade ${lead.prioridade}`, text: `P${lead.prioridade}` });
+function limparFiltros() {
+  estado.filtros = filtrosPadrao();
+  estado.rascunhoFiltros = filtrosPadrao();
+  estado.buscaRank = "";
+  if ($("#rank-busca")) $("#rank-busca").value = "";
+  fecharFiltros(false);
+  desenharRanking();
 }
 
-function seloVeredito(bom) {
-  return el("span", { class: `badge ${bom ? "b-sim" : "b-nao"}`, text: bom ? "bom lead" : "descartar" });
-}
+function criarLinhaLead(lead) {
+  const llm = estado.modoDoRanking === "llm";
+  const sel = lead.lead_id === estado.selId;
+  const st = STATUS_META[lead.status_comercial || "nao_contatado"] || STATUS_META.nao_contatado;
+  const celNome = el("td", { class: "nm" }, el("button", { type: "button", title: lead.empresa, text: lead.empresa }), el("small", { text: `${lead.categoria} · ${lead.bairro}` }));
+  const celPrio = el("td", {}, el("span", { class: `prio p${lead.prioridade}`, text: `P${lead.prioridade}` }));
+  const celNota = el("td", {}, el("span", { class: "nota-cell" }, iconeSvg("i-star"), nota(lead.nota)));
+  const celAval = el("td", { class: "num r", text: numero(lead.avaliacoes) });
+  const celStatus = el("td", {}, el("span", { class: `status-dot ${st.classe}`.trim(), text: st.texto }));
 
-function seloOferta(tipo) {
-  if (tipo === "site_novo") return el("span", { class: "badge b-oferta-novo", text: "site novo" });
-  if (tipo === "melhoria_site") return el("span", { class: "badge b-oferta-melhoria", text: "melhoria de site" });
-  return null;
-}
-
-function canalSugerido(lead) {
-  if (lead.tem_whatsapp) return "WhatsApp";
-  if (lead.tem_instagram || lead.site_so_rede_social) return "Instagram";
-  if (lead.tem_email) return "E-mail";
-  if (lead.tem_facebook) return "Facebook";
-  if (lead.tem_linkedin) return "LinkedIn";
-  if (lead.tipo_telefone) return lead.tipo_telefone === "fixo" ? "Telefone fixo" : "Telefone";
-  return null;
-}
-
-async function copiarAbordagem(texto, botao) {
-  try {
-    await navigator.clipboard.writeText(texto);
-  } catch {
-    const tmp = el("textarea", { class: "so-leitor" });
-    tmp.value = texto;
-    document.body.append(tmp);
-    tmp.select();
-    document.execCommand("copy");
-    tmp.remove();
+  if (llm) {
+    const oferta = lead.bom_lead ? OFERTA_META[lead.tipo_oferta] || "Proposta de site" : "Descartar";
+    const celContato = lead.tem_whatsapp
+      ? el("td", {}, el("span", { class: "contato-cell wa" }, iconeSvg("i-message-circle"), "WhatsApp"))
+      : lead.tipo_telefone
+        ? el("td", {}, el("span", { class: "contato-cell" }, iconeSvg("i-phone"), "Telefone"))
+        : el("td", {}, el("span", { class: "contato-cell", text: "— Sem contato" }));
+    const celRegras = diverge(lead)
+      ? el("td", {}, el("span", { class: "badge b-diverge" }, iconeSvg("i-alert-triangle"), "Diverge"))
+      : el("td", {}, el("span", { class: "concorda-cell" }, iconeSvg("i-check"), "Concorda"));
+    return el("tr", { class: `lead-row${sel ? " sel" : ""}`, "data-id": lead.lead_id, "aria-current": String(sel) }, celNome, celPrio, el("td", { text: oferta }), celContato, celNota, celAval, celRegras, celStatus);
   }
-  botao.textContent = "Copiado ✓";
-  anunciar("Abordagem copiada.");
-  setTimeout(() => {
-    if (botao.isConnected) botao.textContent = "Copiar abordagem";
-  }, 1800);
+
+  const celVeredito = lead.bom_lead
+    ? el("td", {}, el("span", { class: "badge b-sim" }, iconeSvg("i-check"), "Bom lead"))
+    : el("td", {}, el("span", { class: "badge b-nao", text: "Descartar" }));
+  const siteProprio = lead.tem_site && !lead.site_so_rede_social;
+  return el("tr", { class: `lead-row${sel ? " sel" : ""}`, "data-id": lead.lead_id, "aria-current": String(sel) }, celNome, celPrio, celVeredito, el("td", { text: siteProprio ? "Tem site" : "Sem site" }), celNota, celAval, celStatus);
 }
 
-function textoDoSite(lead) {
-  if (!lead.tem_site) return ["sem site", "site-s"];
-  return lead.site_so_rede_social ? ["só rede social", "site-s"] : ["tem site", "site-t"];
-}
-
-const ALTURA_LINHA_LEAD = 60;
-const FOLGA_LINHAS = 4;
-const janelaTabela = { inicio: -1, fim: -1, total: 0, llm: false };
-
-function criarLinhaLead(lead, llm) {
-  const [site, classeSite] = textoDoSite(lead);
-  const selecionada = lead.lead_id === estado.selId;
-  const linha = el(
-    "tr",
-    { "data-id": lead.lead_id, class: selecionada ? "lead-row sel" : "lead-row", "aria-current": String(selecionada) },
-    el("td", {}, seloPrioridade(lead)),
-    el("td", { class: "nm" }, el("button", { type: "button", title: lead.empresa, text: lead.empresa }), el("small", { text: `${lead.categoria} · ${lead.bairro}` })),
-    el("td", {}, seloVeredito(lead.bom_lead)),
-    el("td", { class: classeSite, text: site }),
-    el("td", { class: "num r", text: nota(lead.nota) }),
-    el("td", { class: "num r", text: numero(lead.avaliacoes) }),
-  );
-  if (llm) linha.append(el("td", {}, el("span", { class: `agree ${diverge(lead) ? "no" : ""}`, text: diverge(lead) ? "diverge" : "concorda" })));
-  return linha;
-}
+let ultimaJanela = { inicio: -1, fim: -1, total: -1, modo: null };
 
 function renderizarJanelaTabela(forcar = false) {
-  const filtrados = estado.filtrados;
-  const total = filtrados.length;
-  const llm = estado.modoDoRanking === "llm";
-  const qtdColunas = llm ? 7 : 6;
   const corpo = $("#linhas");
   const wrap = $("#resultado .tbl-wrap");
-  if (!corpo) return;
+  if (!corpo || !wrap) return;
+  const lista = estado.filtrados;
+  const cols = estado.modoDoRanking === "llm" ? 8 : 7;
 
-  if (!total) {
-    janelaTabela.inicio = -1;
-    janelaTabela.fim = -1;
-    janelaTabela.total = 0;
+  if (!lista.length) {
+    ultimaJanela = { inicio: 0, fim: 0, total: 0, modo: estado.modoDoRanking };
     corpo.replaceChildren(
       el(
         "tr",
         { class: "tbl-vazia" },
         el(
           "td",
-          { colspan: String(qtdColunas) },
-          "Nenhum lead corresponde aos filtros selecionados.",
-          " ",
+          { colspan: String(cols) },
+          "Nenhum lead corresponde aos filtros selecionados. ",
           el("button", { type: "button", class: "lnk", "data-acao": "limpar-filtros", text: "Limpar filtros" }),
         ),
       ),
@@ -1240,39 +1129,28 @@ function renderizarJanelaTabela(forcar = false) {
     return;
   }
 
-  const alturaVisivel = wrap && wrap.clientHeight > 0 ? wrap.clientHeight : 600;
-  const rolagem = wrap ? wrap.scrollTop : 0;
-  const inicio = Math.max(0, Math.floor(rolagem / ALTURA_LINHA_LEAD) - FOLGA_LINHAS);
-  const fim = Math.min(total, Math.ceil((rolagem + alturaVisivel) / ALTURA_LINHA_LEAD) + FOLGA_LINHAS);
+  const alturaVisivel = wrap.clientHeight || 520;
+  const scrollTop = wrap.scrollTop || 0;
+  const inicio = Math.max(0, Math.floor(scrollTop / ALTURA_LINHA_LEAD) - FOLGA_LINHAS);
+  const fim = Math.min(lista.length, Math.ceil((scrollTop + alturaVisivel) / ALTURA_LINHA_LEAD) + FOLGA_LINHAS);
 
-  if (!forcar && inicio === janelaTabela.inicio && fim === janelaTabela.fim && total === janelaTabela.total && llm === janelaTabela.llm) {
-    return;
-  }
-  janelaTabela.inicio = inicio;
-  janelaTabela.fim = fim;
-  janelaTabela.total = total;
-  janelaTabela.llm = llm;
+  if (!forcar && ultimaJanela.inicio === inicio && ultimaJanela.fim === fim && ultimaJanela.total === lista.length && ultimaJanela.modo === estado.modoDoRanking) return;
+  ultimaJanela = { inicio, fim, total: lista.length, modo: estado.modoDoRanking };
 
-  const nos = [];
-  const alturaTopo = inicio * ALTURA_LINHA_LEAD;
-  const alturaBase = (total - fim) * ALTURA_LINHA_LEAD;
-  if (alturaTopo > 0) {
-    nos.push(el("tr", { class: "tbl-spacer", "aria-hidden": "true" }, el("td", { colspan: String(qtdColunas), style: `--h:${alturaTopo}px` })));
-  }
-  for (let i = inicio; i < fim; i++) nos.push(criarLinhaLead(filtrados[i], llm));
-  if (alturaBase > 0) {
-    nos.push(el("tr", { class: "tbl-spacer", "aria-hidden": "true" }, el("td", { colspan: String(qtdColunas), style: `--h:${alturaBase}px` })));
-  }
-  corpo.replaceChildren(...nos);
+  const filhos = [];
+  if (inicio > 0) filhos.push(el("tr", { class: "tbl-spacer", "aria-hidden": "true" }, el("td", { colspan: String(cols), style: `--h:${inicio * ALTURA_LINHA_LEAD}px` })));
+  for (let i = inicio; i < fim; i++) filhos.push(criarLinhaLead(lista[i]));
+  const sobra = lista.length - fim;
+  if (sobra > 0) filhos.push(el("tr", { class: "tbl-spacer", "aria-hidden": "true" }, el("td", { colspan: String(cols), style: `--h:${sobra * ALTURA_LINHA_LEAD}px` })));
+  corpo.replaceChildren(...filhos);
 }
 
-let rafTabela = 0;
 $("#resultado .tbl-wrap")?.addEventListener(
   "scroll",
   () => {
-    if (rafTabela) return;
-    rafTabela = requestAnimationFrame(() => {
-      rafTabela = 0;
+    if (rafScrollTabela) return;
+    rafScrollTabela = requestAnimationFrame(() => {
+      rafScrollTabela = 0;
       renderizarJanelaTabela(false);
     });
   },
@@ -1280,154 +1158,94 @@ $("#resultado .tbl-wrap")?.addEventListener(
 );
 
 function desenharRanking() {
-  const temRanking = Boolean(estado.ranking);
-  $("#resultado").hidden = !temRanking;
-  $("#vazio").hidden = temRanking;
-  $("#baixar").hidden = !temRanking;
-  if (!temRanking) {
-    fecharFiltros(false);
-    atualizarVisibilidadeDetalhe();
-    $("#titulo").textContent = "Nova análise";
-    $("#sub").textContent = estado.arquivo ? "Arquivo carregado. Confira o modo em Configuração e classifique." : "Envie um CSV para começar.";
-    return desenharDetalhe();
-  }
-  atualizarVisibilidadeDetalhe();
-
-  const leads = estado.ranking;
+  const leads = estado.ranking || [];
   const llm = estado.modoDoRanking === "llm";
-  const meta = estado.metaDoRanking;
-  const bons = leads.filter((lead) => lead.bom_lead).length;
-  const divergencias = leads.filter(diverge).length;
-  const origem = estado.doHistorico ? ` · do histórico, ${dataCurta(estado.doHistorico)}` : "";
-  $("#titulo").textContent = "Leads classificados";
-  $("#sub").textContent =
-    (llm ? `${numero(leads.length)} leads · prompt ${meta.versao_prompt} · ${meta.modelo}` : `${numero(leads.length)} leads · regras do especialista em código`) + origem;
+  const meta = estado.metaDoRanking || {};
+  const modoTxt = llm ? `IA Normal · prompt ${meta.versao_prompt || "v4"}` : "Regras · Rápido";
+  $("#sub").textContent = `${estado.nomeArquivo} · ${plural(leads.length, "lead", "leads")} · ${modoTxt}${estado.doHistorico ? ` · ${dataCurta(estado.doHistorico)}` : ""}`;
 
-  const cartao = (rotulo, valor, base) =>
-    el("div", { class: "m" }, el("div", { class: "k", text: rotulo }), el("div", { class: "v", text: valor }), el("div", { class: "base", text: base }));
-  $("#metricas").replaceChildren(
-    cartao("Leads", numero(leads.length), estado.nomeArquivo),
-    cartao("Bons leads", numero(bons), `${porcento(bons, leads.length)}% do arquivo`),
-    llm
-      ? cartao("Do cache", numero(estado.doCache), `${numero(leads.length - estado.doCache)} pedidos novos à API`)
-      : cartao("Pedidos à API", "0", "modo regras, sem custo"),
-    llm ? cartao("Divergências", numero(divergencias), "LLM ≠ regras") : cartao("Divergências", "—", "só no modo LLM"),
+  const avisoEx = $("#aviso-exemplo");
+  if (avisoEx) {
+    const ehEx = estado.nomeArquivo === "leads_ficticios.csv";
+    avisoEx.hidden = !ehEx;
+    if (ehEx) avisoEx.replaceChildren(el("b", { text: "DADOS DE TESTE" }), " Estas 30 empresas não são reais. Foram criadas apenas para testar o Vitra.");
+  }
+
+  desenharKpisRanking();
+  desenharChipsRapidosRanking();
+  desenharFiltrosPopover();
+
+  const setaAval = estado.ordemAval === "asc" ? " ↑" : " ↓";
+  const colunas = llm
+    ? [["Lead"], ["Prio"], ["Oportunidade"], ["Contato"], ["Nota"], [`Avaliações${setaAval}`, "r ordenavel", "aval"], ["IA × Regras"], ["Status"]]
+    : [["Lead"], ["Prio"], ["Veredito"], ["Site"], ["Nota"], [`Avaliações${setaAval}`, "r ordenavel", "aval"], ["Status"]];
+  $("#cabecalho").replaceChildren(
+    ...colunas.map(([rotulo, classe, ord]) => el("th", { scope: "col", class: classe || "", "data-ord": ord || null, text: rotulo })),
   );
 
-  const avisoEscopo = $("#aviso-escopo");
-  if (avisoEscopo) {
-    avisoEscopo.hidden = avisoIaDispensado();
-    const abertura = llm
-      ? "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. A análise é feita por IA, que pode cometer erros, e não substitui a sua avaliação comercial."
-      : "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. A classificação segue regras fixas sobre dados objetivos do CSV e não substitui a sua avaliação comercial.";
-    avisoEscopo.replaceChildren(
-      el(
-        "span",
-        {},
-        el("b", { text: "AVISO" }),
-        " ",
-        `${abertura} ` +
-          "O veredito usa só nota no Google Maps, existência de site próprio ou rede social e quantidade de canais (WhatsApp, e-mail, Instagram, Facebook e LinkedIn). " +
-          "O Vitra não abre sites nem redes sociais, não lê comentários do Maps, não verifica se a empresa é franquia, não avalia o atendimento e não entra em contato com nenhum lead.",
-      ),
-      el(
-        "button",
-        { type: "button", class: "aviso-fechar", "data-fechar-aviso": "ia", "aria-label": "Fechar aviso", title: "Fechar aviso" },
-        iconeSvg("i-x"),
-      ),
-    );
+  estado.filtrados = listaFiltrada();
+  if (!estado.detFechado && estado.selId && !estado.filtrados.some((l) => l.lead_id === estado.selId)) {
+    estado.selId = estado.filtrados[0]?.lead_id ?? null;
   }
-  const avisoExemplo = $("#aviso-exemplo");
-  if (avisoExemplo) {
-    const ehExemplo = estado.nomeArquivo === "leads_ficticios.csv";
-    avisoExemplo.hidden = !ehExemplo;
-    if (ehExemplo) {
-      avisoExemplo.replaceChildren(
-        el("b", { text: "DADOS DE TESTE" }),
-        " Estas 30 empresas não são reais. Elas foram criadas apenas para testar as ferramentas do Vitra (nomes, endereços, domínios .example e telefones são inventados).",
-      );
-    }
+  const resumo = $("#bar-resumo");
+  if (resumo) {
+    resumo.textContent =
+      estado.filtrados.length === leads.length
+        ? `Mostrando ${numero(leads.length)} de ${plural(leads.length, "lead", "leads")}`
+        : `Mostrando ${numero(estado.filtrados.length)} de ${plural(leads.length, "lead", "leads")} (filtrados)`;
   }
-
-  const filtrados = listaFiltrada();
-  estado.filtrados = filtrados;
-  desenharFiltros(filtrados);
-
-  const colunas = [["Prio"], ["Lead"], ["Veredito"], ["Site"], ["Nota", "r"], ["Avaliações", "r"]];
-  if (llm) colunas.push(["Regras"]);
-  $("#cabecalho").replaceChildren(...colunas.map(([rotulo, classe]) => el("th", { scope: "col", class: classe || "", text: rotulo })));
 
   const wrap = $("#resultado .tbl-wrap");
-  if (wrap && wrap.scrollTop > filtrados.length * ALTURA_LINHA_LEAD) wrap.scrollTop = 0;
+  if (wrap) wrap.scrollTop = 0;
   renderizarJanelaTabela(true);
-  desenharDetalhe();
+  desenharDetalhe(false);
+  atualizarVisibilidadeDetalhe(false);
 }
 
+// ---------- Painel lateral de detalhe (60 fps + ações de prospecção) ----------
+
 let animGaveta = null;
+const animacoesAcc = new WeakMap();
 
 function atualizarVisibilidadeDetalhe(animar = false) {
-  const app = $("#nova-app");
+  const app = $("#rank-shell");
   const painel = $("#det");
   if (!app || !painel) return;
-  const fechado = Boolean(estado.ranking && estado.detFechado);
-  const estaFechado = app.classList.contains("det-fechado");
+  const fechar = estado.detFechado;
   if (animGaveta) {
     animGaveta.cancel();
     animGaveta = null;
     painel.classList.remove("animando-gaveta");
   }
-  if (estaFechado === fechado) {
-    painel.inert = fechado;
-    painel.setAttribute("aria-hidden", String(fechado));
+  if (!animar || movimentoReduzido.matches || typeof painel.animate !== "function" || app.getBoundingClientRect().width <= 900) {
+    app.classList.toggle("det-fechado", fechar);
+    painel.inert = fechar;
+    painel.setAttribute("aria-hidden", String(fechar));
     return;
   }
-
-  const podeAnimar = animar && !movimentoReduzido.matches && typeof painel.animate === "function";
-  if (!podeAnimar) {
-    app.classList.toggle("det-fechado", fechado);
-    painel.inert = fechado;
-    painel.setAttribute("aria-hidden", String(fechado));
-    if (typeof ajustarColunasAoEspaco === "function") ajustarColunasAoEspaco();
-    return;
-  }
-
   const curva = "cubic-bezier(0.22, 1, 0.36, 1)";
   painel.classList.add("animando-gaveta");
-  if (!fechado) {
+  if (!fechar) {
     app.classList.remove("det-fechado");
     painel.inert = false;
     painel.setAttribute("aria-hidden", "false");
-    const anim = painel.animate(
-      [
-        { transform: "translate3d(28px, 0, 0)", opacity: 0 },
-        { transform: "translate3d(0, 0, 0)", opacity: 1 },
-      ],
-      { duration: 240, easing: curva },
-    );
+    const anim = painel.animate([{ transform: "translate3d(24px,0,0)", opacity: 0 }, { transform: "translate3d(0,0,0)", opacity: 1 }], { duration: 220, easing: curva });
     animGaveta = anim;
     anim.onfinish = () => {
       if (animGaveta !== anim) return;
       animGaveta = null;
       painel.classList.remove("animando-gaveta");
-      if (typeof ajustarColunasAoEspaco === "function") ajustarColunasAoEspaco();
     };
   } else {
     painel.inert = true;
     painel.setAttribute("aria-hidden", "true");
-    const anim = painel.animate(
-      [
-        { transform: "translate3d(0, 0, 0)", opacity: 1 },
-        { transform: "translate3d(24px, 0, 0)", opacity: 0 },
-      ],
-      { duration: 180, easing: curva },
-    );
+    const anim = painel.animate([{ transform: "translate3d(0,0,0)", opacity: 1 }, { transform: "translate3d(22px,0,0)", opacity: 0 }], { duration: 170, easing: curva });
     animGaveta = anim;
     anim.onfinish = () => {
       if (animGaveta !== anim) return;
       animGaveta = null;
       painel.classList.remove("animando-gaveta");
       app.classList.add("det-fechado");
-      if (typeof ajustarColunasAoEspaco === "function") ajustarColunasAoEspaco();
     };
   }
 }
@@ -1444,8 +1262,6 @@ function fecharDetalhe(anunciarTexto = true) {
   atualizarVisibilidadeDetalhe(true);
   if (anunciarTexto) anunciar("Painel de detalhes fechado.");
 }
-
-const animacoesAcc = new WeakMap();
 
 function alternarSecaoDetalhe(secao, btn) {
   const chave = secao.dataset.secao;
@@ -1465,36 +1281,20 @@ function alternarSecaoDetalhe(secao, btn) {
     anteriores.forEach((anim) => anim.cancel());
     animacoesAcc.delete(secao);
   }
-
   if (movimentoReduzido.matches || typeof painel.animate !== "function") {
     painel.hidden = !abrir;
-    secao.classList.remove("animando-acc");
     return;
   }
-
   secao.classList.add("animando-acc");
   if (abrir) painel.hidden = false;
   const alturaAlvo = abrir ? corpo.offsetHeight : 0;
   const curva = "cubic-bezier(0.22, 1, 0.36, 1)";
-
-  const animAltura = painel.animate([{ height: `${alturaAtual}px` }, { height: `${alturaAlvo}px` }], {
-    duration: abrir ? 240 : 190,
-    easing: curva,
-  });
+  const animAltura = painel.animate([{ height: `${alturaAtual}px` }, { height: `${alturaAlvo}px` }], { duration: abrir ? 240 : 185, easing: curva });
   const animCorpo = corpo.animate(
-    abrir
-      ? [
-          { opacity: opacidadeAtual, transform: "translate3d(0, -6px, 0)" },
-          { opacity: 1, transform: "translate3d(0, 0, 0)" },
-        ]
-      : [
-          { opacity: opacidadeAtual, transform: "translate3d(0, 0, 0)" },
-          { opacity: 0, transform: "translate3d(0, -4px, 0)" },
-        ],
-    { duration: abrir ? 220 : 140, easing: curva },
+    abrir ? [{ opacity: opacidadeAtual, transform: "translate3d(0,-5px,0)" }, { opacity: 1, transform: "translate3d(0,0,0)" }] : [{ opacity: opacidadeAtual, transform: "translate3d(0,0,0)" }, { opacity: 0, transform: "translate3d(0,-4px,0)" }],
+    { duration: abrir ? 210 : 135, easing: curva },
   );
   animacoesAcc.set(secao, [animAltura, animCorpo]);
-
   animAltura.onfinish = () => {
     if (animacoesAcc.get(secao)?.[0] !== animAltura) return;
     animacoesAcc.delete(secao);
@@ -1503,243 +1303,1173 @@ function alternarSecaoDetalhe(secao, btn) {
   };
 }
 
+function linkWhatsappDoLead(lead) {
+  const c = estado.contatosLocais?.[lead.lead_id] || {};
+  const direto = urlSegura(c.link_whatsapp);
+  if (direto) return direto;
+  const digitos = (c.whatsapp || "").replace(/\D/g, "");
+  if (digitos.length >= 10) return `https://wa.me/${digitos.startsWith("55") ? digitos : `55${digitos}`}`;
+  return null;
+}
+
+function abrirWhatsappDoLead(lead) {
+  const url = linkWhatsappDoLead(lead);
+  if (!url) return anunciar("Este lead não tem link de WhatsApp salvo localmente.");
+  const msg = lead.gancho_abordagem ? `${url}${url.includes("?") ? "&" : "?"}text=${encodeURIComponent(lead.gancho_abordagem)}` : url;
+  window.open(msg, "_blank", "noopener,noreferrer");
+}
+
+async function copiarTexto(texto, botao, rotuloOriginal = "Copiar") {
+  if (!texto) return;
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    return anunciar("Não consegui copiar automaticamente.");
+  }
+  if (botao) {
+    const span = botao.querySelector("span") || botao;
+    span.textContent = "Copiado!";
+    setTimeout(() => (span.textContent = rotuloOriginal), 1600);
+  }
+  anunciar("Texto copiado.");
+}
+
+async function alterarStatusComercial(lead, novoStatus) {
+  lead.status_comercial = novoStatus;
+  renderizarJanelaTabela(true);
+  desenharDetalhe(false);
+  anunciar(`Status atualizado para ${STATUS_META[novoStatus].texto}.`);
+  if (estado.analiseId && estado.analiseId !== "local") {
+    try {
+      await buscarJson(`/api/historico/${encodeURIComponent(estado.analiseId)}/leads/${encodeURIComponent(lead.lead_id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: novoStatus }),
+      });
+    } catch {
+      anunciar("Status atualizado na tela, mas não consegui gravar no arquivo.");
+    }
+  }
+}
+
+async function regenerarAbordagemLead(lead, botao) {
+  if (!estado.analiseId || estado.analiseId === "local") return anunciar("Salve a análise no histórico para regenerar.");
+  botao.disabled = true;
+  const span = botao.querySelector("span");
+  if (span) span.textContent = "Regenerando…";
+  try {
+    const resp = await buscarJson(`/api/historico/${encodeURIComponent(estado.analiseId)}/leads/${encodeURIComponent(lead.lead_id)}/regenerar`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chave: chaveDigitada() }),
+    });
+    Object.assign(lead, resp.lead);
+    desenharDetalhe(false);
+    renderizarJanelaTabela(true);
+    anunciar("Abordagem regenerada pela IA.");
+  } catch (erro) {
+    anunciar(erro.message);
+    if (span) span.textContent = "Erro · tentar de novo";
+    botao.disabled = false;
+  }
+}
+
 function desenharDetalhe(animarTroca = true) {
   const painel = $("#det");
-  const lead = estado.ranking?.find((item) => item.lead_id === estado.selId);
+  const lista = estado.filtrados || [];
+  const idx = lista.findIndex((item) => item.lead_id === estado.selId);
+  const lead = idx >= 0 ? lista[idx] : estado.ranking?.find((item) => item.lead_id === estado.selId);
   if (!lead) {
-    const texto = estado.ranking ? "Selecione um lead para ver o motivo." : "O motivo de cada lead aparece aqui depois da classificação.";
-    return painel.replaceChildren(el("div", { class: "det-conteudo" }, el("p", { class: "det-vazio", text: texto })));
+    return painel.replaceChildren(el("div", { class: "det-conteudo" }, el("p", { class: "det-vazio", text: "Selecione um lead na tabela para ver os detalhes." })));
   }
+
   const llm = estado.modoDoRanking === "llm";
-  const meta = estado.metaDoRanking;
-  const secaoRetratil = (chave, titulo, metaTag, ...filhos) => {
+  const contato = estado.contatosLocais?.[lead.lead_id] || {};
+  const waUrl = linkWhatsappDoLead(lead);
+  const siteUrl = urlSegura(contato.site_url);
+  const mapsUrl = urlSegura(contato.google_maps_url);
+  const statusAtual = lead.status_comercial || "nao_contatado";
+  const textoCopia = lead.gancho_abordagem || `${lead.empresa} — ${lead.motivo}`;
+
+  const btnFechar = el("button", { type: "button", class: "btn-icon", id: "btn-fechar-det", "aria-label": "Fechar detalhes", title: "Fechar (Esc)" }, iconeSvg("i-x"));
+  const btnAnt = el("button", { type: "button", class: "btn-icon", id: "btn-det-ant", "aria-label": "Lead anterior", disabled: idx <= 0 }, iconeSvg("i-arrow-up"));
+  const btnProx = el("button", { type: "button", class: "btn-icon", id: "btn-det-prox", "aria-label": "Próximo lead", disabled: idx < 0 || idx >= lista.length - 1 }, iconeSvg("i-arrow-down"));
+
+  const btnWa = el("button", { type: "button", class: "btn btn-pri", disabled: !waUrl, title: waUrl ? "Abrir conversa no WhatsApp (W)" : "Sem link de WhatsApp salvo para esta análise" }, iconeSvg("i-message-circle"), "Abrir WhatsApp");
+  btnWa.addEventListener("click", () => abrirWhatsappDoLead(lead));
+
+  const btnCopiar = el("button", { type: "button", class: "btn btn-sec" }, iconeSvg("i-copy"), el("span", { text: "Copiar" }));
+  btnCopiar.addEventListener("click", () => copiarTexto(textoCopia, btnCopiar, "Copiar"));
+
+  const proxStatus = statusAtual === "nao_contatado" ? "contatado" : statusAtual === "contatado" ? "respondeu" : "nao_contatado";
+  const rotuloStatus = statusAtual === "contatado" ? "Marcar como respondeu" : statusAtual === "respondeu" ? "Respondeu ✓" : "Marcar como contatado";
+  const btnContatado = el("button", { type: "button", class: `btn btn-sec${statusAtual === "contatado" || statusAtual === "respondeu" ? " btn-status-ativo" : ""}` }, iconeSvg("i-check"), rotuloStatus);
+  btnContatado.addEventListener("click", () => alterarStatusComercial(lead, proxStatus));
+
+  const btnDescartar = el("button", { type: "button", class: `btn btn-sec${statusAtual === "descartado" ? " btn-descartar-ativo" : ""}` }, iconeSvg("i-ban"), statusAtual === "descartado" ? "Descartado" : "Descartar");
+  btnDescartar.addEventListener("click", () => alterarStatusComercial(lead, statusAtual === "descartado" ? "nao_contatado" : "descartado"));
+
+  const cardContatos = el(
+    "div",
+    { class: "det-contatos" },
+    el(
+      "div",
+      { class: "det-contato-row" },
+      el("span", { class: "det-contato-k wa" }, iconeSvg("i-message-circle"), "WhatsApp"),
+      contato.whatsapp
+        ? waUrl
+          ? el("a", { class: "det-contato-v", href: waUrl, target: "_blank", rel: "noopener noreferrer" }, contato.whatsapp, iconeSvg("i-external-link"))
+          : el("span", { class: "det-contato-v", text: contato.whatsapp })
+        : el("span", { class: "det-contato-v indisp", text: lead.tem_whatsapp ? "Disponível no CSV" : "Não informado" }),
+    ),
+    el(
+      "div",
+      { class: "det-contato-row" },
+      el("span", { class: "det-contato-k" }, iconeSvg("i-globe"), "Site"),
+      siteUrl
+        ? el("a", { class: "det-contato-v", href: siteUrl, target: "_blank", rel: "noopener noreferrer" }, rotuloUrl(siteUrl), iconeSvg("i-external-link"))
+        : el("span", { class: "det-contato-v indisp", text: lead.tem_site && !lead.site_so_rede_social ? "Tem site próprio" : "Sem site próprio" }),
+    ),
+    el(
+      "div",
+      { class: "det-contato-row" },
+      el("span", { class: "det-contato-k" }, iconeSvg("i-map-pin"), "Google Maps"),
+      mapsUrl
+        ? el("a", { class: "det-contato-v", href: mapsUrl, target: "_blank", rel: "noopener noreferrer" }, "Ver no mapa", iconeSvg("i-external-link"))
+        : el("span", { class: "det-contato-v indisp", text: "Sem link salvo" }),
+    ),
+  );
+
+  const secaoAcc = (chave, titulo, metaTag, ...filhos) => {
     const aberto = Boolean(estado.detSecoes[chave]);
     const idPainel = `det-sec-${chave}`;
-    const attrsPainel = aberto ? { class: "det-acc-panel", id: idPainel } : { class: "det-acc-panel", id: idPainel, hidden: "" };
     return el(
       "section",
       { class: "det-s det-acc", "data-secao": chave, "data-open": String(aberto) },
       el(
         "button",
         { type: "button", class: "det-acc-btn", "aria-expanded": String(aberto), "aria-controls": idPainel },
-        el(
-          "span",
-          { class: "det-acc-titulo" },
-          titulo,
-          metaTag ? el("span", { class: `det-acc-meta ${metaTag.classe || ""}`.trim(), text: metaTag.texto }) : null,
-        ),
+        el("span", { class: "det-acc-titulo" }, titulo, metaTag ? el("span", { class: `det-acc-meta ${metaTag.classe || ""}`.trim(), text: metaTag.texto }) : null),
         iconeSvg("i-chevron-down", "ic det-acc-seta"),
       ),
-      el("div", attrsPainel, el("div", { class: "det-acc-body" }, ...filhos)),
+      el("div", { class: "det-acc-panel", id: idPainel, hidden: !aberto }, el("div", { class: "det-acc-body" }, ...filhos)),
     );
   };
 
-  const botaoFechar = el(
-    "button",
-    { type: "button", class: "btn-fechar-det", id: "btn-fechar-det", "aria-label": "Fechar detalhes do lead", title: "Fechar detalhes (Esc)" },
-    iconeSvg("i-x"),
-  );
-
   const partes = [
+    el("div", { class: "det-topo-bar" }, btnFechar, el("div", { class: "det-nav-dir" }, el("span", { text: idx >= 0 ? `${idx + 1} de ${lista.length}` : "" }), btnAnt, btnProx)),
     el(
       "div",
       { class: "det-h" },
-      el("div", { class: "row" }, botaoFechar, seloPrioridade(lead), seloVeredito(lead.bom_lead), lead.bom_lead ? seloOferta(lead.tipo_oferta) : null),
       el("h2", { text: lead.empresa }),
       el("div", { class: "loc", text: `${lead.categoria} · ${lead.bairro} · ${lead.cidade}/${lead.uf}` }),
+      el(
+        "div",
+        { class: "det-badges" },
+        el("span", { class: `prio p${lead.prioridade}`, text: `P${lead.prioridade}` }),
+        lead.bom_lead ? el("span", { class: "badge b-sim" }, iconeSvg("i-check"), "Bom lead") : el("span", { class: "badge b-nao", text: "Descartar" }),
+        llm && lead.bom_lead && lead.tipo_oferta ? el("span", { class: "badge b-oferta", text: OFERTA_META[lead.tipo_oferta] || lead.tipo_oferta }) : null,
+      ),
     ),
+    el("div", { class: "det-acoes" }, el("div", { class: "det-acoes-row" }, btnWa, btnCopiar), el("div", { class: "det-acoes-row duplo" }, btnContatado, btnDescartar)),
+    cardContatos,
   ];
 
   if (llm) {
-    partes.push(
-      secaoRetratil(
-        "motivo",
-        "Motivo · LLM",
-        null,
-        el("p", { class: "motivo", text: lead.motivo }),
+    if (lead.gancho_abordagem) {
+      const btnRegen = el("button", { type: "button", class: "btn-regen" }, iconeSvg("i-refresh-cw"), el("span", { text: "Regenerar" }));
+      btnRegen.addEventListener("click", () => regenerarAbordagemLead(lead, btnRegen));
+      partes.push(
         el(
           "div",
-          { class: "meta" },
-          el("span", { text: `prompt ${meta.versao_prompt}` }),
-          "·",
-          el("span", { text: meta.modelo }),
-          "·",
-          el("span", { class: lead.do_cache ? "cache" : "", text: lead.do_cache ? "do cache" : "pedido novo" }),
+          { class: "det-bloco" },
+          el("div", { class: "det-bloco-topo" }, el("p", { class: "eyebrow", text: `Abordagem sugerida · ${lead.tem_whatsapp ? "WhatsApp" : "Contato"}` }), btnRegen),
+          el("div", { class: "abordagem-card", text: lead.gancho_abordagem }),
         ),
+      );
+    }
+    partes.push(
+      el(
+        "div",
+        { class: "det-bloco" },
+        el("p", { class: "eyebrow ic-eyebrow" }, iconeSvg("i-sparkles"), lead.bom_lead ? "Por que é um bom lead" : "Motivo da classificação"),
+        el("p", { class: "motivo-texto", text: lead.motivo }),
       ),
     );
     if (Array.isArray(lead.lacunas) && lead.lacunas.length) {
-      partes.push(
-        secaoRetratil(
-          "lacunas",
-          "Pontos de atenção",
-          { texto: numero(lead.lacunas.length) },
-          el("ul", { class: "lacunas" }, ...lead.lacunas.map((ponto) => el("li", { text: ponto }))),
-        ),
-      );
+      partes.push(secaoAcc("lacunas", "Pontos de atenção", { texto: numero(lead.lacunas.length) }, el("ul", { class: "lacunas" }, ...lead.lacunas.map((p) => el("li", { text: p })))));
     }
-    if (lead.gancho_abordagem) {
-      const canal = canalSugerido(lead);
-      const botaoCopiar = el("button", { type: "button", class: "btn btn-sec btn-copiar", text: "Copiar abordagem" });
-      botaoCopiar.addEventListener("click", () => copiarAbordagem(lead.gancho_abordagem, botaoCopiar));
-      partes.push(
-        secaoRetratil(
-          "abordagem",
-          "Abordagem sugerida",
-          canal ? { texto: canal } : null,
-          el(
-            "div",
-            { class: "gancho-box" },
-            el(
-              "div",
-              { class: "gancho-topo" },
-              el("span", { class: "gancho-canal", text: canal ? `Canal sugerido: ${canal}` : "Abertura sugerida" }),
-              botaoCopiar,
-            ),
-            el("p", { class: "gancho", text: lead.gancho_abordagem }),
-          ),
-        ),
-      );
-    }
-    const prioDiverge = !diverge(lead) && lead.prioridade_regras != null && lead.prioridade !== lead.prioridade_regras;
-    const tagComparacao = diverge(lead)
-      ? { texto: "diverge", classe: "alerta" }
-      : prioDiverge
-        ? { texto: "prioridade", classe: "info" }
-        : null;
     partes.push(
-      secaoRetratil(
+      secaoAcc(
         "comparacao",
-        "LLM e regras",
-        tagComparacao,
+        "IA e regras",
+        diverge(lead) ? { texto: "Diverge", classe: "alerta" } : { texto: "Concorda" },
         el(
           "div",
           { class: "cmp" },
-          el("div", {}, el("div", { class: "who", text: "LLM" }), el("div", { class: "cmp-row" }, seloPrioridade(lead), seloVeredito(lead.bom_lead))),
-          el(
-            "div",
-            {},
-            el("div", { class: "who", text: "Regras" }),
-            el("div", { class: "cmp-row" }, lead.prioridade_regras != null ? seloPrioridade({ prioridade: lead.prioridade_regras }) : null, seloVeredito(lead.bom_lead_regras)),
-            el("div", { class: "rule", text: lead.motivo_regras }),
-          ),
+          el("div", {}, el("div", { class: "who", text: "IA" }), el("div", { class: "cmp-row" }, el("span", { class: `prio p${lead.prioridade}`, text: `P${lead.prioridade}` }), el("span", { class: `badge ${lead.bom_lead ? "b-sim" : "b-nao"}`, text: lead.bom_lead ? "Bom lead" : "Descartar" }))),
+          el("div", {}, el("div", { class: "who", text: "Regras" }), el("div", { class: "cmp-row" }, lead.prioridade_regras != null ? el("span", { class: `prio p${lead.prioridade_regras}`, text: `P${lead.prioridade_regras}` }) : null, el("span", { class: `badge ${lead.bom_lead_regras ? "b-sim" : "b-nao"}`, text: lead.bom_lead_regras ? "Bom lead" : "Descartar" })), el("div", { class: "rule", text: lead.motivo_regras })),
         ),
-        diverge(lead)
-          ? el("div", { class: "aviso cuidado" }, el("b", { text: "DIVERGE" }), " Revise este lead. A LLM e as regras deram vereditos diferentes.")
-          : prioDiverge
-            ? el("div", { class: "aviso info" }, el("b", { text: "PRIORIDADE" }), ` Os dois concordam no veredito, mas a LLM sugeriu P${lead.prioridade} e as regras P${lead.prioridade_regras}.`)
-            : null,
       ),
-      secaoRetratil(
+      secaoAcc(
         "dados",
-        "Dados enviados à LLM",
-        { texto: numero(estado.info.campos_para_llm.length) },
+        "Dados enviados à IA",
+        { texto: numero((estado.info?.campos_para_llm || []).length) },
         el(
           "dl",
           {},
-          ...estado.info.campos_para_llm.flatMap((campo) => {
-            const valor = lead[campo];
-            const texto = typeof valor === "boolean" ? simNao(valor) : campo === "nota" ? nota(valor) : valor === "" || valor == null ? "—" : String(valor);
-            return [el("dt", { text: campo }), el("dd", { text: texto })];
+          ...(estado.info?.campos_para_llm || []).flatMap((campo) => {
+            const v = lead[campo];
+            const txt = typeof v === "boolean" ? simNao(v) : campo === "nota" ? nota(v) : v === "" || v == null ? "—" : String(v);
+            return [el("dt", { text: campo }), el("dd", { text: txt })];
           }),
         ),
       ),
     );
   } else {
-    partes.push(secaoRetratil("motivo", "Motivo · regras", null, el("p", { class: "motivo regra", text: lead.motivo })));
+    const canais = lead.qtd_canais ?? [lead.tem_site && !lead.site_so_rede_social, lead.tem_whatsapp, lead.tem_email, lead.tem_instagram, lead.tem_facebook, lead.tem_linkedin].filter(Boolean).length;
+    const btnReanalisar = el("button", { type: "button", class: "btn btn-pri", text: "Reanalisar no modo Normal" });
+    btnReanalisar.addEventListener("click", () => iniciarReanaliseNormal());
+    partes.push(
+      el("div", { class: "det-bloco" }, el("p", { class: "eyebrow", text: "Motivo · Regras" }), el("p", { class: "motivo-texto", text: lead.motivo })),
+      el(
+        "div",
+        { class: "det-bloco" },
+        el("p", { class: "eyebrow", text: "Dados da empresa" }),
+        el(
+          "div",
+          { class: "dados-grid4" },
+          el("div", { class: "dado-mini" }, el("span", { text: "NOTA" }), el("strong", { text: nota(lead.nota) })),
+          el("div", { class: "dado-mini" }, el("span", { text: "AVALIAÇÕES" }), el("strong", { text: numero(lead.avaliacoes) })),
+          el("div", { class: "dado-mini" }, el("span", { text: "CANAIS" }), el("strong", { text: numero(canais) })),
+          el("div", { class: "dado-mini" }, el("span", { text: "SITE" }), el("strong", { text: lead.tem_site && !lead.site_so_rede_social ? "Sim" : "Não" })),
+        ),
+      ),
+      el(
+        "div",
+        { class: "cta-ia-card" },
+        el("b", { text: "Quer um diagnóstico com IA?" }),
+        el("p", { text: "Este lead foi classificado só por regras. No modo Normal, a IA explica o motivo, aponta lacunas e sugere a abordagem." }),
+        btnReanalisar,
+      ),
+    );
   }
 
   partes.push(
-    el("div", { class: "det-f" }, el("span", { class: "kbd", text: "↑" }), el("span", { class: "kbd", text: "↓" }), "navegar ·", el("span", { class: "kbd", text: "Esc" }), "fechar"),
+    el("div", { class: "det-f" }, el("span", { class: "kbd", text: "↑↓" }), "navegar ·", el("span", { class: "kbd", text: "W" }), "WhatsApp ·", el("span", { class: "kbd", text: "C" }), "copiar ·", el("span", { class: "kbd", text: "Esc" }), "fechar"),
   );
+
   painel.replaceChildren(el("div", { class: "det-conteudo" }, ...partes));
   painel.classList.remove("troca");
   if (animarTroca && !movimentoReduzido.matches) {
-    void painel.offsetHeight; // reinicia a animação de troca do painel
+    void painel.offsetHeight;
     painel.classList.add("troca");
   }
 }
 
-$("#det")?.addEventListener("animationend", (evento) => {
-  if (evento.animationName === "det-in") $("#det")?.classList.remove("troca");
-});
-
-$("#det")?.addEventListener("click", (evento) => {
-  if (evento.target.closest("#btn-fechar-det")) return fecharDetalhe(true);
-  const btn = evento.target.closest(".det-acc-btn");
-  if (!btn) return;
-  const secao = btn.closest(".det-acc");
-  if (secao) alternarSecaoDetalhe(secao, btn);
-});
-
 function garantirLinhaVisivel(id) {
   const wrap = $("#resultado .tbl-wrap");
   if (!wrap) return;
-  const idx = estado.filtrados.findIndex((lead) => lead.lead_id === id);
+  const idx = estado.filtrados.findIndex((l) => l.lead_id === id);
   if (idx < 0) return;
-  const cabH = $("#resultado thead")?.offsetHeight || 38;
-  const topoLinha = idx * ALTURA_LINHA_LEAD;
-  const baseLinha = topoLinha + ALTURA_LINHA_LEAD;
-  if (topoLinha < wrap.scrollTop) {
-    wrap.scrollTop = topoLinha;
+  const cabH = $("#resultado thead")?.offsetHeight || 40;
+  const topo = idx * ALTURA_LINHA_LEAD;
+  const base = topo + ALTURA_LINHA_LEAD;
+  if (topo < wrap.scrollTop) {
+    wrap.scrollTop = topo;
     renderizarJanelaTabela(true);
-  } else if (baseLinha > wrap.scrollTop + wrap.clientHeight - cabH) {
-    wrap.scrollTop = Math.max(0, baseLinha - (wrap.clientHeight - cabH));
+  } else if (base > wrap.scrollTop + wrap.clientHeight - cabH) {
+    wrap.scrollTop = Math.max(0, base - (wrap.clientHeight - cabH));
     renderizarJanelaTabela(true);
   }
 }
 
-function selecionar(id) {
+function selecionarLead(id) {
   if (id == null) return fecharDetalhe(false);
   const estavaFechado = estado.detFechado;
   estado.detFechado = false;
   estado.selId = id;
   garantirLinhaVisivel(id);
-  const selAnterior = $("#linhas tr.sel");
-  if (selAnterior && selAnterior.dataset.id !== id) {
-    selAnterior.classList.remove("sel");
-    selAnterior.setAttribute("aria-current", "false");
+  const selAnt = $("#linhas tr.sel");
+  if (selAnt && selAnt.dataset.id !== id) {
+    selAnt.classList.remove("sel");
+    selAnt.setAttribute("aria-current", "false");
   }
-  const novaLinha = $(`#linhas tr[data-id="${CSS.escape(id)}"]`);
-  if (novaLinha) {
-    novaLinha.classList.add("sel");
-    novaLinha.setAttribute("aria-current", "true");
+  const nova = $(`#linhas tr[data-id="${CSS.escape(id)}"]`);
+  if (nova) {
+    nova.classList.add("sel");
+    nova.setAttribute("aria-current", "true");
   }
   desenharDetalhe(!estavaFechado);
   atualizarVisibilidadeDetalhe(estavaFechado);
-  // O painel inteiro lido a cada seta seria barulho para leitor de tela. Anuncia só o essencial.
-  const lead = estado.ranking?.find((item) => item.lead_id === id);
-  if (lead) anunciar(`${lead.empresa}, prioridade ${lead.prioridade}, ${lead.bom_lead ? "bom lead" : "descartar"}.`);
 }
 
-$("#btn-filtrar")?.addEventListener("click", () => {
-  if (estado.filtrosAberto) fecharFiltros(false);
-  else abrirFiltros();
+$("#det")?.addEventListener("animationend", (e) => {
+  if (e.animationName === "det-in") $("#det")?.classList.remove("troca");
+});
+$("#det")?.addEventListener("click", (e) => {
+  if (e.target.closest("#btn-fechar-det")) return fecharDetalhe(true);
+  if (e.target.closest("#btn-det-ant")) {
+    const idx = estado.filtrados.findIndex((l) => l.lead_id === estado.selId);
+    if (idx > 0) selecionarLead(estado.filtrados[idx - 1].lead_id);
+    return;
+  }
+  if (e.target.closest("#btn-det-prox")) {
+    const idx = estado.filtrados.findIndex((l) => l.lead_id === estado.selId);
+    if (idx >= 0 && idx < estado.filtrados.length - 1) selecionarLead(estado.filtrados[idx + 1].lead_id);
+    return;
+  }
+  const btn = e.target.closest(".det-acc-btn");
+  if (btn) alternarSecaoDetalhe(btn.closest(".det-acc"), btn);
 });
 
-$("#filtros-corpo")?.addEventListener("click", (evento) => {
-  const chip = evento.target.closest("[data-grupo][data-valor]");
+$("#rank-busca")?.addEventListener("input", (e) => {
+  estado.buscaRank = e.target.value;
+  desenharRanking();
+});
+$("#rank-chips-rapidos")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-quick]");
+  if (!btn) return;
+  const q = btn.dataset.quick;
+  if (q === "todos") estado.filtros = filtrosPadrao();
+  else if (q === "p1") estado.filtros.prioridade = estado.filtros.prioridade === "p1" ? "todos" : "p1";
+  else if (q === "bons") estado.filtros.status = estado.filtros.status === "bons" ? null : "bons";
+  else if (q === "div") estado.filtros.prioridade = estado.filtros.prioridade === "div" ? "todos" : "div";
+  else if (q === "sem_site") estado.filtros.site = estado.filtros.site === "sem" ? null : "sem";
+  estado.rascunhoFiltros = copiarFiltros(estado.filtros);
+  desenharRanking();
+});
+$("#cabecalho")?.addEventListener("click", (e) => {
+  if (!e.target.closest('[data-ord="aval"]')) return;
+  estado.ordemAval = estado.ordemAval === "padrao" ? "desc" : estado.ordemAval === "desc" ? "asc" : "padrao";
+  desenharRanking();
+});
+$("#linhas")?.addEventListener("click", (e) => {
+  if (e.target.closest('[data-acao="limpar-filtros"]')) return limparFiltros();
+  const tr = e.target.closest("tr[data-id]");
+  if (tr) selecionarLead(tr.dataset.id);
+});
+$("#btn-filtrar")?.addEventListener("click", () => (estado.filtrosAberto ? fecharFiltros(false) : abrirFiltros()));
+$("#filtros-painel")?.addEventListener("click", (e) => e.stopPropagation());
+$("#filtros-corpo")?.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-grupo][data-valor]");
   if (!chip) return;
-  evento.stopPropagation();
+  e.stopPropagation();
   const { grupo, valor } = chip.dataset;
   const r = estado.rascunhoFiltros;
-  if (grupo === "prioridade") {
-    r.prioridade = valor === "todos" || r.prioridade === valor ? "todos" : valor;
-  } else if (grupo === "contatos") {
-    const idx = r.contatos.indexOf(valor);
-    if (idx >= 0) r.contatos.splice(idx, 1);
+  if (grupo === "prioridade") r.prioridade = valor === "todos" || r.prioridade === valor ? "todos" : valor;
+  else if (grupo === "contatos") {
+    const i = r.contatos.indexOf(valor);
+    if (i >= 0) r.contatos.splice(i, 1);
     else r.contatos.push(valor);
-  } else {
-    r[grupo] = r[grupo] === valor ? null : valor;
-  }
-  desenharFiltros();
-  document.querySelector(`#filtros-corpo [data-grupo="${grupo}"][data-valor="${valor}"]`)?.focus();
+  } else r[grupo] = r[grupo] === valor ? null : valor;
+  desenharFiltrosPopover();
 });
-
-$("#filtros-painel")?.addEventListener("click", (evento) => evento.stopPropagation());
-
 $("#btn-limpar-filtros")?.addEventListener("click", limparFiltros);
 $("#btn-aplicar-filtros")?.addEventListener("click", aplicarFiltros);
+
+$("#btn-detalhes-analise")?.addEventListener("click", () => {
+  const a = estado.analiseAtual || {};
+  const llm = estado.modoDoRanking === "llm";
+  const linha = (k, v) => [el("dt", { text: k }), el("dd", { text: v })];
+  $("#modal-det-corpo").replaceChildren(
+    el(
+      "dl",
+      {},
+      ...linha("Arquivo", estado.nomeArquivo || "—"),
+      ...linha("Modo", llm ? "Normal (IA)" : "Rápido (Regras)"),
+      ...linha("Modelo", llm ? a.modelo || estado.info?.modelo || "—" : "regras em código"),
+      ...linha("Prompt", llm ? a.versao_prompt || "v4" : "—"),
+      ...linha("Data", dataCurta(a.data) || "—"),
+      ...linha("Duração", formatarDuracao(a.duracao_segundos)),
+    ),
+    el("div", { class: "aviso info" }, el("b", { text: "AVISO" }), "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises por IA podem cometer erros. O Vitra não abre sites, não lê comentários do Google Maps, não verifica franquias e não entra em contato com nenhum lead."),
+  );
+  abrirModal("modal-detalhes");
+});
+
+function baixarCsvRanking(ranking, nomeArquivo) {
+  if (!ranking?.length) return;
+  const temBriefing = ranking.some((lead) => lead.tipo_oferta || lead.gancho_abordagem);
+  const colunas = ["posicao", "empresa", "categoria", "bairro", "cidade", "nota", "avaliacoes", "bom_lead", "prioridade", "motivo"];
+  if (temBriefing) colunas.push("tipo_oferta", "lacunas", "gancho_abordagem");
+  const celula = (v) => {
+    const t = v == null ? "" : Array.isArray(v) ? v.join(" | ") : String(v);
+    return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const linhas = ranking.map((lead) =>
+    colunas
+      .map((c) => {
+        if (c === "nota") return lead.nota == null ? "" : String(lead.nota).replace(".", ",");
+        if (c === "bom_lead") return simNao(lead.bom_lead);
+        return celula(lead[c]);
+      })
+      .join(";"),
+  );
+  const csv = "\uFEFF" + [colunas.join(";"), ...linhas].join("\r\n");
+  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: (nomeArquivo || "leads").replace(/\.csv$/i, "") + "_ranqueado.csv" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  anunciar("CSV ranqueado baixado.");
+}
+
+$("#baixar")?.addEventListener("click", () => baixarCsvRanking(estado.ranking, estado.nomeArquivo));
+
+// Divisória redimensionável em #tela-ranking (agrupada em rAF — 60 fps)
+function iniciarDivisorRanking() {
+  const shellRank = $("#rank-shell");
+  const divisor = shellRank?.querySelector('[data-divisor="det"]');
+  if (!shellRank || !divisor) return;
+  const salva = Number(lembrado("vitra-rank-det"));
+  if (Number.isFinite(salva) && salva >= 300 && salva <= 620) shellRank.style.setProperty("--det-w", `${Math.round(salva)}px`);
+
+  let arrasto = null;
+  divisor.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (shellRank.getBoundingClientRect().width <= 900) return;
+    e.preventDefault();
+    const wInicial = $("#det").getBoundingClientRect().width;
+    const maxW = Math.min(620, Math.max(300, Math.floor(shellRank.getBoundingClientRect().width - 480)));
+    arrasto = { id: e.pointerId, x: e.clientX, w: wInicial, max: maxW, atual: Math.round(wInicial), raf: 0 };
+    try {
+      divisor.setPointerCapture(e.pointerId);
+    } catch {}
+    divisor.classList.add("ativo");
+    document.body.classList.add("redimensionando");
+  });
+  divisor.addEventListener("pointermove", (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    const alvo = Math.round(Math.min(arrasto.max, Math.max(300, arrasto.w - (e.clientX - arrasto.x))));
+    if (alvo === arrasto.atual) return;
+    arrasto.atual = alvo;
+    if (!arrasto.raf) {
+      arrasto.raf = requestAnimationFrame(() => {
+        if (!arrasto) return;
+        arrasto.raf = 0;
+        shellRank.style.setProperty("--det-w", `${arrasto.atual}px`);
+      });
+    }
+  });
+  const fim = (e) => {
+    if (!arrasto || e.pointerId !== arrasto.id) return;
+    if (arrasto.raf) cancelAnimationFrame(arrasto.raf);
+    const final = arrasto.atual;
+    arrasto = null;
+    if (divisor.hasPointerCapture(e.pointerId)) divisor.releasePointerCapture(e.pointerId);
+    divisor.classList.remove("ativo");
+    document.body.classList.remove("redimensionando");
+    shellRank.style.setProperty("--det-w", `${final}px`);
+    guardar("vitra-rank-det", String(final));
+    divisor.setAttribute("aria-valuenow", String(final));
+  };
+  divisor.addEventListener("pointerup", fim);
+  divisor.addEventListener("pointercancel", fim);
+  divisor.addEventListener("dblclick", () => {
+    shellRank.style.removeProperty("--det-w");
+    esquecer("vitra-rank-det");
+  });
+}
+
+// ---------- 5 a 9. Nova análise · Assistente 4 Etapas ----------
+
+async function carregarUltimaAnaliseNoAtalho() {
+  const card = $("#wiz-ultima-card");
+  if (!card) return;
+  try {
+    const lista = await buscarJson("/api/historico");
+    estado.historico = lista;
+    const ultima = lista[0];
+    card.hidden = !ultima;
+    if (!ultima) return;
+    $("#wiz-ultima-titulo").textContent = `Última análise · ${dataCurta(ultima.data).split(",")[0]}`;
+    $("#wiz-ultima-sub").textContent = `${ultima.arquivo} · ${plural(ultima.leads, "lead", "leads")} · ${plural(ultima.bons, "bom lead", "bons leads")}`;
+    $("#wiz-abrir-ultima").onclick = () => irPara(`analisados/${encodeURIComponent(ultima.id)}`);
+  } catch {
+    card.hidden = true;
+  }
+}
+
+function mostrarErroNova(texto, etapa = estado.etapaWizard) {
+  const alvo = etapa === 1 ? $("#aviso-erro-etapa1") : $("#aviso-erro");
+  if (!alvo) return;
+  alvo.replaceChildren(el("b", { text: "ATENÇÃO" }), " ", texto);
+  alvo.hidden = false;
+}
+
+function limparErrosNova() {
+  for (const id of ["#aviso-erro-etapa1", "#aviso-erro"]) {
+    const e = $(id);
+    if (e) e.hidden = true;
+  }
+}
+
+async function carregarArquivoWizard(arquivo, nome) {
+  limparErrosNova();
+  if (!estado.info) return mostrarErroNova("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.", 1);
+  const corpo = new FormData();
+  corpo.append("arquivo", arquivo, nome);
+  try {
+    const inspecao = await buscarJson("/api/inspecionar", { method: "POST", body: corpo });
+    if (!inspecao.leads_validos) return mostrarErroNova("O CSV não tem nenhum lead válido.", 1);
+    estado.arquivo = arquivo;
+    estado.nomeArquivo = nome;
+    estado.inspecao = inspecao;
+    estado.reanaliseId = null;
+    estado.etapaWizard = 2;
+    estado.pausado = false;
+    desenharWizard();
+    anunciar(`Arquivo ${nome} carregado, com ${inspecao.leads_validos} leads.`);
+  } catch (erro) {
+    mostrarErroNova(erro.message, 1);
+  }
+}
+
+function desenharTrilhoWizard() {
+  const info = estado.info || {};
+  const etapa = estado.etapaWizard;
+  const llm = classificadorDoModo() === "llm";
+  const temChave = Boolean(chaveDigitada());
+  const linhas = estado.inspecao?.leads_validos || estado.totalClassificando || 0;
+
+  const textos = {
+    1: estado.arquivo ? `${plural(linhas, "lead", "leads")} · ${etapa === 2 ? "trocar arquivo" : estado.nomeArquivo}` : "nenhum arquivo",
+    2: !llm
+      ? "Rápido · offline, sem chave"
+      : temChave
+        ? "Normal · chave da sessão"
+        : info.chave_no_env
+          ? "Normal · chave do arquivo .env"
+          : "Normal · falta a chave",
+    3: estado.ocupado
+      ? `${estado.feitos} de ${estado.totalClassificando} leads · ${estado.doCache} do cache`
+      : estado.ultimaConcluida
+        ? `${estado.ultimaConcluida.ranking.length} leads · ${estado.doCache} do cache`
+        : estado.arquivo
+          ? "aguardando início"
+          : "aguardando o arquivo",
+    4: "ranking pronto",
+  };
+
+  document.querySelectorAll("#etapas .stp").forEach((li) => {
+    const n = Number(li.dataset.etapa);
+    const done = n < etapa;
+    const on = n === etapa;
+    li.classList.toggle("done", done);
+    li.classList.toggle("on", on);
+    const marcador = li.querySelector(".c");
+    if (done) marcador.replaceChildren(iconeSvg("i-check"));
+    else marcador.textContent = String(n);
+    li.querySelector("small").textContent = textos[n];
+    const btn = li.querySelector(".stp-btn");
+    btn.disabled = estado.ocupado || (n === 2 && !estado.arquivo) || n === 3 || (n === 4 && !estado.ultimaConcluida);
+    if (on) btn.setAttribute("aria-current", "step");
+    else btn.removeAttribute("aria-current");
+  });
+}
+
+function desenharModosWizard() {
+  const container = $("#wiz-modos");
+  if (!container) return;
+  const linhas = estado.inspecao?.leads_validos || 0;
+  const modos = modosDisponiveis();
+
+  container.replaceChildren(
+    ...modos.map((m) => {
+      const ativo = m.id === estado.modo;
+      const icId = !m.disponivel ? "i-lock" : m.id === "rapido" ? "i-zap" : "i-sparkles";
+      const tagClasse = !m.disponivel ? "modo-tag breve" : m.id === "rapido" ? "modo-tag gratis" : "modo-tag ia";
+      const custo = !m.disponivel ? "—" : m.id === "rapido" ? "R$ 0" : "Grátis";
+      const tempo = !m.disponivel ? "—" : estimativaCurta(linhas, m.id);
+      const requer = !m.disponivel ? "—" : m.id === "rapido" ? "Nada" : "Chave Groq";
+
+      return el(
+        "button",
+        {
+          type: "button",
+          class: `modo-card-wiz${ativo ? " ativo" : ""}${!m.disponivel ? " breve" : ""}`,
+          role: "radio",
+          "aria-checked": String(ativo),
+          "data-modo": m.id,
+          disabled: !m.disponivel,
+        },
+        el(
+          "div",
+          { class: "mc-topo" },
+          el("span", { class: "mc-ic", "aria-hidden": "true" }, iconeSvg(icId)),
+          el("span", { class: "mc-radio", "aria-hidden": "true" }, ativo ? iconeSvg("i-check") : null),
+        ),
+        el("div", { class: "mc-titulo" }, el("b", { text: m.nome }), el("span", { class: tagClasse, text: m.selo })),
+        el("p", { class: "mc-desc", text: m.resumo }),
+        el(
+          "div",
+          { class: "mc-meta" },
+          el("div", { class: "mc-meta-row" }, el("span", {}, iconeSvg("i-circle-dollar-sign"), "Custo"), el("strong", { text: custo })),
+          el("div", { class: "mc-meta-row" }, el("span", {}, iconeSvg("i-clock"), "Tempo"), el("strong", { text: tempo })),
+          el("div", { class: "mc-meta-row" }, el("span", {}, iconeSvg("i-key-round"), "Requer"), el("strong", { text: requer })),
+        ),
+      );
+    }),
+  );
+}
+
+function desenharEtapa2() {
+  const info = estado.info || {};
+  const insp = estado.inspecao;
+  if (!insp) return;
+  const llm = classificadorDoModo() === "llm";
+  const temChave = Boolean(chaveDigitada()) || Boolean(info.chave_no_env);
+
+  $("#etapa2-sub").textContent = `Escolha como classificar as ${plural(insp.leads_validos, "empresa", "empresas")} e confira o que será enviado à IA`;
+  $("#arq-nome").textContent = estado.nomeArquivo;
+  $("#arq-conta").textContent = `${plural(insp.total_linhas, "linha", "linhas")} · ${plural(insp.colunas.length, "coluna", "colunas")} · UTF-8 · ${formatarBytes(insp.tamanho_bytes || 0)}`;
+
+  desenharModosWizard();
+
+  const faixa = $("#chave-faixa");
+  const txt = $("#chave-faixa-txt");
+  const ic = $("#chave-faixa-ic use");
+  if (!llm) {
+    faixa.className = "chave-faixa neutro";
+    txt.textContent = "Modo Rápido não precisa de chave";
+    ic.setAttribute("href", `${ICONES_URL}#i-zap`);
+  } else if (chaveDigitada()) {
+    faixa.className = "chave-faixa";
+    txt.textContent = "Chave informada para esta sessão";
+    ic.setAttribute("href", `${ICONES_URL}#i-check`);
+  } else if (info.chave_no_env) {
+    faixa.className = "chave-faixa";
+    txt.textContent = "Chave do arquivo .env detectada";
+    ic.setAttribute("href", `${ICONES_URL}#i-check`);
+  } else {
+    faixa.className = "chave-faixa alerta";
+    txt.textContent = "Nenhuma chave Groq configurada";
+    ic.setAttribute("href", `${ICONES_URL}#i-alert-triangle`);
+  }
+  $("#btn-alterar-chave").hidden = !llm;
+
+  $("#btn-avancado").setAttribute("aria-expanded", String(estado.avancadoAberto));
+  $("#painel-avancado").hidden = !estado.avancadoAberto;
+  $("#avancado-resumo").textContent = `Avançado · prompt ${estado.opcoes.versao_prompt} · temperatura ${estado.opcoes.temperatura} · cache ${estado.opcoes.usar_cache ? "ligado" : "desligado"}`;
+  $("#adv-ps-info").textContent = `Só leads com site próprio (${numero(insp.sem_site)} ficam de fora).`;
+
+  const avisoSemChave = $("#aviso-sem-chave");
+  avisoSemChave.hidden = !llm || temChave;
+  if (!avisoSemChave.hidden) {
+    avisoSemChave.replaceChildren(
+      el("b", { text: "CHAVE PRÓPRIA" }),
+      " Para classificar no modo Normal (IA), clique em Alterar acima para colar sua chave gratuita do Groq (ou troque para o modo Rápido).",
+    );
+  }
+
+  $("#res-leads").textContent = numero(insp.leads_validos);
+  $("#res-campos").textContent = llm ? numero((info.campos_para_llm || []).length) : "Regras";
+  $("#res-custo").textContent = llm ? "Grátis" : "R$ 0";
+  $("#res-tempo").textContent = estimativaCurta(insp.leads_validos, estado.modo);
+
+  const btn = $("#classificar");
+  btn.disabled = estado.ocupado || (llm && !temChave);
+  $("#classificar-txt").textContent = `Classificar ${plural(insp.leads_validos, "lead", "leads")}`;
+
+  // Coluna direita: O que a IA recebe + avisos nos dados
+  const campos = info.campos_para_llm || [];
+  $("#wiz-campos-qtd").textContent = numero(campos.length);
+  $("#wiz-campos-ia").replaceChildren(...campos.map((c) => el("span", { text: c })));
+
+  const boxAvisos = $("#wiz-avisos-dados");
+  if (insp.avisos?.length) {
+    boxAvisos.hidden = false;
+    boxAvisos.replaceChildren(
+      el("p", { class: "aviso-titulo" }, iconeSvg("i-alert-triangle"), plural(insp.avisos.length, "aviso nos dados", "avisos nos dados")),
+      ...insp.avisos.map((a) => el("p", { text: a })),
+    );
+  } else {
+    boxAvisos.hidden = true;
+  }
+
+  const boxEx = $("#aviso-exemplo-arq");
+  const ehEx = estado.nomeArquivo === "leads_ficticios.csv";
+  boxEx.hidden = !ehEx;
+  if (ehEx) boxEx.replaceChildren(el("b", { text: "DADOS DE TESTE" }), " Estas 30 empresas não são reais. Foram criadas apenas para testar o Vitra.");
+}
+
+function desenharEtapa3() {
+  const total = Math.max(1, estado.totalClassificando || 1);
+  const pct = porcento(estado.feitos, total);
+  const novos = Math.max(0, estado.feitos - estado.doCache);
+  const decorridoMin = (Date.now() - estado.inicioClassificacao) / 60000;
+  const vel = decorridoMin > 0.05 && estado.feitos > 0 ? Math.max(1, Math.round(estado.feitos / decorridoMin)) : null;
+  const faltam = vel && estado.feitos < total ? Math.max(1, Math.ceil((total - estado.feitos) / vel)) : null;
+
+  $("#prog-feitos").textContent = numero(estado.feitos);
+  $("#prog-total-txt").textContent = `de ${plural(total, "lead", "leads")}`;
+  $("#prog-pct").textContent = `${pct}%`;
+  $("#prog").max = total;
+  $("#prog").value = estado.feitos;
+  $("#prog-cache").textContent = numero(estado.doCache);
+  $("#prog-novos").textContent = numero(novos);
+  $("#prog-vel").textContent = vel ? `~${vel} leads/min` : "calculando…";
+  $("#prog-faltam").textContent = faltam ? `~${faltam} min` : estado.feitos >= total ? "pronto" : "—";
+
+  const btnPausar = $("#pausar-classificacao");
+  btnPausar.querySelector("use").setAttribute("href", `${ICONES_URL}#${estado.pausado ? "i-play" : "i-pause"}`);
+  btnPausar.querySelector("span").textContent = estado.pausado ? "Retomar" : "Pausar";
+
+  const ul = $("#ultimos-classificados");
+  if (!estado.ultimosLive.length) {
+    ul.replaceChildren(el("li", { class: "nota", text: "Aguardando o primeiro veredito…" }));
+  } else {
+    ul.replaceChildren(
+      ...estado.ultimosLive.slice(0, 6).map((l) =>
+        el(
+          "li",
+          { class: "ultimo-item" },
+          el("div", { class: "ultimo-esq" }, el("b", { text: l.empresa }), el("small", { text: `${l.categoria} · ${l.bairro}` })),
+          el(
+            "div",
+            { class: "ultimo-dir" },
+            el("span", { class: "ultimo-nota", text: `nota ${nota(l.nota)}` }),
+            l.bom_lead ? el("span", { class: `prio p${l.prioridade}`, text: `Prioridade ${l.prioridade}` }) : el("span", { class: "badge b-nao", text: "Descartar" }),
+          ),
+        ),
+      ),
+    );
+  }
+
+  const p = estado.parcial;
+  const baseParcial = Math.max(1, estado.feitos);
+  const barraP = (rotulo, n, classe) =>
+    el(
+      "div",
+      { class: "parcial-row" },
+      el("div", { class: "parcial-topo" }, el("span", { text: rotulo }), el("strong", { text: numero(n) })),
+      el("div", { class: "barra-trilho" }, el("span", { class: `barra-v bar-${classe}`, style: `--parte:${porcento(n, baseParcial)}%` })),
+    );
+  $("#parcial-barras").replaceChildren(
+    barraP("Prioridade 1", p.p1, "p1"),
+    barraP("Prioridade 2", p.p2, "p2"),
+    barraP("Prioridade 3", p.p3, "p3"),
+    barraP("Descartar", p.desc, "nao"),
+  );
+}
+
+function desenharEtapa4() {
+  const c = estado.ultimaConcluida;
+  if (!c) return;
+  const leads = c.ranking || [];
+  const llm = c.classificador === "llm";
+  const bons = leads.filter((l) => l.bom_lead).length;
+  const p1 = leads.filter((l) => l.bom_lead && l.prioridade === 1).length;
+  const divs = llm ? leads.filter(diverge).length : 0;
+  const cache = leads.filter((l) => l.do_cache).length;
+  const pedidos = llm ? leads.length - cache : 0;
+
+  $("#concl-sub").textContent = `${c.historico_id ? "Salva em Analisados" : "Pronta para revisão"} · ${dataCurta(c.data)}${llm ? ` · prompt ${c.versao_prompt}` : " · modo Rápido"}`;
+  $("#concl-titulo").textContent = `${plural(leads.length, "lead classificado", "leads classificados")} em ${formatarDuracao(c.duracao_segundos)}`;
+  $("#concl-subtitulo").textContent = `${plural(bons, "bom lead", "bons leads")} (${porcento(bons, leads.length)}%) prontos para o primeiro contato`;
+
+  const kpi = (k, v, sub) => el("div", { class: "concl-kpi" }, el("span", { text: k }), el("strong", { text: v }), el("small", { text: sub }));
+  $("#concl-kpis").replaceChildren(
+    kpi("BONS LEADS", numero(bons), `${porcento(bons, leads.length)}% do arquivo`),
+    kpi("PRIORIDADE 1", numero(p1), "vale contatar primeiro"),
+    kpi("DIVERGÊNCIAS", llm ? numero(divs) : "—", llm ? "IA discorda das regras" : "só no modo Normal"),
+    kpi("PEDIDOS À API", numero(pedidos), llm ? `de ${numero(estado.info?.pedidos_por_dia || 1000)} por dia` : "modo regras, sem custo"),
+  );
+
+  $("#btn-ver-todos-concl").textContent = `Ver todos os ${numero(leads.length)}`;
+  $("#concl-top3").replaceChildren(
+    ...leads.slice(0, 3).map((l) =>
+      el(
+        "li",
+        { class: "top3-item" },
+        l.bom_lead ? el("span", { class: `prio p${l.prioridade}`, text: `Prioridade ${l.prioridade}` }) : el("span", { class: "badge b-nao", text: "Descartar" }),
+        el("div", { class: "top3-nm" }, el("b", { text: l.empresa }), el("small", { text: `${l.categoria} · ${l.bairro}` })),
+        el("span", { class: "top3-oferta", text: llm && l.bom_lead ? OFERTA_META[l.tipo_oferta] || "" : "" }),
+        el("span", { class: "top3-nota", text: `nota ${nota(l.nota)} · ${numero(l.avaliacoes)} aval.` }),
+      ),
+    ),
+  );
+}
+
+function desenharWizard() {
+  desenharTrilhoWizard();
+  for (let n = 1; n <= 4; n++) {
+    const elEtapa = $(`#wiz-etapa-${n}`);
+    if (elEtapa) elEtapa.hidden = estado.etapaWizard !== n;
+  }
+  if (estado.etapaWizard === 2) desenharEtapa2();
+  if (estado.etapaWizard === 3) desenharEtapa3();
+  if (estado.etapaWizard === 4) desenharEtapa4();
+}
+
+// ---------- Execução da classificação (stream JSON Lines) ----------
+
+function tratarEventoStream(evento, motor, versaoUsada, arquivoNome) {
+  estado.ultimoEvento = Date.now();
+  $("#aviso-espera").hidden = true;
+  if (evento.erro) {
+    estado.etapaWizard = estado.arquivo ? 2 : 1;
+    desenharWizard();
+    return mostrarErroNova(evento.erro, estado.etapaWizard);
+  }
+  if (evento.ranking) {
+    estado.feitos = evento.ranking.length;
+    estado.doCache = evento.ranking.filter((l) => l.do_cache).length;
+    estado.ultimaConcluida = {
+      id: evento.historico_id || "local",
+      historico_id: evento.historico_id,
+      ranking: evento.ranking,
+      duracao_segundos: evento.duracao_segundos,
+      arquivo: arquivoNome,
+      classificador: motor,
+      modelo: motor === "llm" ? estado.info?.modelo : null,
+      versao_prompt: motor === "llm" ? versaoUsada : null,
+      data: new Date().toISOString(),
+    };
+    estado.etapaWizard = 4;
+    desenharWizard();
+    return anunciar(`Análise concluída com ${evento.ranking.length} leads.`);
+  }
+  estado.feitos = evento.feitos;
+  estado.totalClassificando = evento.total;
+  if (evento.do_cache) estado.doCache += 1;
+  if (evento.lead_atual) {
+    estado.ultimosLive.unshift(evento.lead_atual);
+    if (!evento.lead_atual.bom_lead) estado.parcial.desc += 1;
+    else if (evento.lead_atual.prioridade === 1) estado.parcial.p1 += 1;
+    else if (evento.lead_atual.prioridade === 2) estado.parcial.p2 += 1;
+    else estado.parcial.p3 += 1;
+  }
+  desenharTrilhoWizard();
+  desenharEtapa3();
+}
+
+async function executarStreamClassificacao(url, corpo, motor, versaoUsada, arquivoNome, totalPrevisto) {
+  estado.ocupado = true;
+  estado.pausado = false;
+  estado.feitos = 0;
+  estado.totalClassificando = totalPrevisto;
+  estado.doCache = 0;
+  estado.ultimosLive = [];
+  estado.parcial = { p1: 0, p2: 0, p3: 0, desc: 0 };
+  estado.inicioClassificacao = Date.now();
+  estado.ultimoEvento = Date.now();
+  estado.etapaWizard = 3;
+  limparErrosNova();
+  $("#aviso-espera").hidden = true;
+  desenharWizard();
+  anunciar("Classificação iniciada.");
+
+  let cancelada = false;
+  estado.abortador = new AbortController();
+  try {
+    const resposta = await fetch(url, { method: "POST", body: corpo, signal: estado.abortador.signal });
+    if (!resposta.ok) {
+      const detalhe = (await resposta.json().catch(() => null))?.detail;
+      estado.etapaWizard = estado.arquivo ? 2 : 1;
+      desenharWizard();
+      mostrarErroNova(typeof detalhe === "string" ? detalhe : `O servidor recusou o pedido (erro ${resposta.status}).`, estado.etapaWizard);
+    } else {
+      const leitor = resposta.body.getReader();
+      const decod = new TextDecoder();
+      let resto = "";
+      for (;;) {
+        const { value, done } = await leitor.read();
+        if (done) break;
+        resto += decod.decode(value, { stream: true });
+        const partes = resto.split("\n");
+        resto = partes.pop();
+        partes.filter((p) => p.trim()).forEach((p) => tratarEventoStream(JSON.parse(p), motor, versaoUsada, arquivoNome));
+      }
+      if (resto.trim()) tratarEventoStream(JSON.parse(resto), motor, versaoUsada, arquivoNome);
+    }
+  } catch (erro) {
+    if (erro?.name === "AbortError") {
+      cancelada = true;
+    } else {
+      estado.etapaWizard = estado.arquivo ? 2 : 1;
+      desenharWizard();
+      mostrarErroNova("A conexão com o servidor caiu. Os leads já classificados ficaram no cache. Classifique de novo.", estado.etapaWizard);
+    }
+  }
+  estado.abortador = null;
+  estado.ocupado = false;
+  if (cancelada && estado.pausado) {
+    $("#aviso-espera").replaceChildren(el("b", { text: "PAUSADO" }), " Os leads já processados ficaram no cache. Clique em Retomar para continuar de onde parou.");
+    $("#aviso-espera").hidden = false;
+    desenharEtapa3();
+    desenharTrilhoWizard();
+    anunciar("Classificação pausada.");
+  } else if (cancelada) {
+    estado.etapaWizard = estado.arquivo ? 2 : 1;
+    desenharWizard();
+    anunciar("Classificação cancelada.");
+  }
+}
+
+async function classificar() {
+  if (estado.ocupado) return;
+  if (estado.reanaliseId) return iniciarReanaliseNormal(estado.reanaliseId);
+  if (!estado.arquivo) return;
+  const motor = classificadorDoModo();
+  const corpo = new FormData();
+  corpo.append("arquivo", estado.arquivo, estado.nomeArquivo);
+  corpo.append("classificador", Array.isArray(estado.info?.modos) && estado.info.modos.length ? estado.modo : motor);
+  corpo.append("versao_prompt", estado.opcoes.versao_prompt);
+  corpo.append("temperatura", String(estado.opcoes.temperatura));
+  corpo.append("usar_cache", String(estado.opcoes.usar_cache));
+  const chave = chaveDigitada();
+  if (motor === "llm" && chave) corpo.append("chave", chave);
+  await executarStreamClassificacao("/classificar", corpo, motor, estado.opcoes.versao_prompt, estado.nomeArquivo, estado.inspecao?.leads_validos || 1);
+}
+
+async function iniciarReanaliseNormal(idOverride = null) {
+  const id = idOverride || estado.analiseId;
+  if (!id || id === "local") return irPara("nova");
+  estado.reanaliseId = id;
+  estado.modo = "normal";
+  const nome = estado.nomeArquivo || "leads.csv";
+  const total = estado.ranking?.length || 1;
+  irPara("nova");
+  const corpo = new FormData();
+  corpo.append("versao_prompt", estado.opcoes.versao_prompt);
+  corpo.append("temperatura", String(estado.opcoes.temperatura));
+  corpo.append("usar_cache", String(estado.opcoes.usar_cache));
+  const chave = chaveDigitada();
+  if (chave) corpo.append("chave", chave);
+  await executarStreamClassificacao(`/api/historico/${encodeURIComponent(id)}/reanalisar-normal`, corpo, "llm", estado.opcoes.versao_prompt, nome, total);
+}
+
+setInterval(() => {
+  const parado = Math.round((Date.now() - estado.ultimoEvento) / 1000);
+  if (!estado.ocupado || parado < 6) return;
+  $("#aviso-espera").replaceChildren(
+    el("b", { text: "CUIDADO" }),
+    " ",
+    `Sem resposta há ${parado} s. A API deve estar pedindo espera pelo limite por minuto. O que já foi classificado está no cache.`,
+  );
+  $("#aviso-espera").hidden = false;
+}, 1000);
+
+// Eventos do Wizard
+$("#arquivo")?.addEventListener("change", (e) => {
+  const f = e.target.files[0];
+  if (f) carregarArquivoWizard(f, f.name);
+  e.target.value = "";
+});
+
+const dropArea = $("#drop");
+dropArea?.addEventListener("click", (e) => {
+  if (e.target.closest("label[for=arquivo]")) return;
+  $("#arquivo")?.click();
+});
+dropArea?.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" || e.key === " ") {
+    e.preventDefault();
+    $("#arquivo")?.click();
+  }
+});
+dropArea?.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  dropArea.classList.add("sobre");
+});
+dropArea?.addEventListener("dragleave", () => dropArea.classList.remove("sobre"));
+dropArea?.addEventListener("drop", (e) => {
+  e.preventDefault();
+  dropArea.classList.remove("sobre");
+  const f = e.dataTransfer.files[0];
+  if (f) carregarArquivoWizard(f, f.name);
+});
+
+$("#exemplo")?.addEventListener("click", async () => {
+  try {
+    const resp = await fetch("/api/exemplo");
+    if (!resp.ok) throw new Error("erro");
+    await carregarArquivoWizard(await resp.blob(), "leads_ficticios.csv");
+  } catch {
+    mostrarErroNova("Não consegui carregar os dados de exemplo.", 1);
+  }
+});
+
+$("#etapas")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-ir-etapa]");
+  if (!btn || btn.disabled) return;
+  estado.etapaWizard = Number(btn.dataset.irEtapa);
+  desenharWizard();
+});
+
+$("#wiz-modos")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-modo]");
+  if (btn && !btn.disabled) definirModo(btn.dataset.modo);
+});
+
+$("#btn-alterar-chave")?.addEventListener("click", () => {
+  const box = $("#chave-inline-box");
+  box.hidden = !box.hidden;
+  if (!box.hidden) $("#chave-nova")?.focus();
+});
+$("#btn-fechar-chave")?.addEventListener("click", () => ($("#chave-inline-box").hidden = true));
+$("#chave-nova")?.addEventListener("input", (e) => {
+  sincronizarInputsChave(e.target.value, e.target);
+  desenharEtapa2();
+  desenharTrilhoWizard();
+});
+
+$("#btn-avancado")?.addEventListener("click", () => {
+  estado.avancadoAberto = !estado.avancadoAberto;
+  desenharEtapa2();
+});
+$("#adv-prompt")?.addEventListener("change", (e) => {
+  estado.opcoes.versao_prompt = e.target.value;
+  desenharEtapa2();
+});
+$("#adv-temp")?.addEventListener("input", (e) => {
+  estado.opcoes.temperatura = Number(e.target.value);
+  $("#adv-temp-val").textContent = String(estado.opcoes.temperatura);
+  $("#adv-temp-nota").textContent = estado.opcoes.temperatura === 0 ? "respostas mais consistentes" : estado.opcoes.temperatura <= 0.4 ? "equilibrado" : "mais variação no texto";
+  desenharEtapa2();
+});
+$("#adv-cache")?.addEventListener("change", (e) => {
+  estado.opcoes.usar_cache = e.target.checked;
+  desenharEtapa2();
+});
+$("#btn-limpar-cache")?.addEventListener("click", async () => {
+  if (!estado.arquivo) return;
+  const msg = $("#adv-cache-msg");
+  const corpo = new FormData();
+  corpo.append("arquivo", estado.arquivo, estado.nomeArquivo);
+  corpo.append("versao_prompt", estado.opcoes.versao_prompt);
+  corpo.append("temperatura", String(estado.opcoes.temperatura));
+  try {
+    const res = await buscarJson("/api/cache/limpar", { method: "POST", body: corpo });
+    msg.textContent = res.removidos ? `${plural(res.removidos, "entrada removida", "entradas removidas")} do cache.` : "Nenhum lead deste arquivo estava no cache.";
+    msg.hidden = false;
+  } catch (erro) {
+    msg.textContent = erro.message;
+    msg.hidden = false;
+  }
+});
+$("#btn-restaurar-avancado")?.addEventListener("click", () => {
+  estado.opcoes = { versao_prompt: estado.info?.versao_prompt || "v4", temperatura: 0, usar_cache: true };
+  preencherControlesAvancado();
+  $("#adv-cache-msg").hidden = true;
+  desenharEtapa2();
+});
+
+$("#classificar")?.addEventListener("click", classificar);
+$("#pausar-classificacao")?.addEventListener("click", () => {
+  if (estado.ocupado) {
+    estado.pausado = true;
+    estado.abortador?.abort();
+  } else if (estado.pausado) {
+    classificar();
+  }
+});
+$("#cancelar-classificacao")?.addEventListener("click", () => {
+  estado.pausado = false;
+  if (estado.ocupado) estado.abortador?.abort();
+  else {
+    estado.etapaWizard = estado.arquivo ? 2 : 1;
+    desenharWizard();
+  }
+});
+
+function abrirRankingDaConclusao() {
+  const c = estado.ultimaConcluida;
+  if (!c) return;
+  if (c.historico_id) irPara(`analisados/${encodeURIComponent(c.historico_id)}`);
+  else irPara("analisados/local");
+}
+$("#btn-abrir-ranking")?.addEventListener("click", abrirRankingDaConclusao);
+$("#btn-ver-todos-concl")?.addEventListener("click", abrirRankingDaConclusao);
+$("#btn-baixar-concl")?.addEventListener("click", () => baixarCsvRanking(estado.ultimaConcluida?.ranking, estado.ultimaConcluida?.arquivo));
+$("#btn-analisar-outro")?.addEventListener("click", () => {
+  estado.arquivo = null;
+  estado.nomeArquivo = "";
+  estado.inspecao = null;
+  estado.ultimaConcluida = null;
+  estado.reanaliseId = null;
+  estado.etapaWizard = 1;
+  desenharWizard();
+});
+
+// ---------- Configuração & sincronia global de modos ----------
+
+function definirModo(novoModo) {
+  const item = modosDisponiveis().find((m) => m.id === novoModo);
+  if (!item || !item.disponivel) return;
+  estado.modo = novoModo;
+  desenharConfig();
+  if (estado.tela === "nova") desenharWizard();
+  anunciar(`Modo ${item.nome} selecionado.`);
+}
+
+function desenharConfig() {
+  const info = estado.info;
+  if (!info) return;
+  const llm = classificadorDoModo() === "llm";
+  $("#nav-modo").textContent = `v${info.versao} · ${llm ? "Normal" : "Rápido"}`;
+  $("#bloco-chave").hidden = !llm;
+  $("#aviso-limites").hidden = !llm;
+
+  $("#modo-cards").replaceChildren(
+    ...modosDisponiveis().map((m) => {
+      const ativo = m.id === estado.modo;
+      const ic = !m.disponivel ? "i-lock" : ativo ? "i-check" : m.id === "rapido" ? "i-zap" : "i-sparkles";
+      const tagCl = !m.disponivel ? "modo-tag breve" : m.id === "rapido" ? "modo-tag gratis" : "modo-tag ia";
+      return el(
+        "button",
+        { type: "button", class: `modo-card${ativo ? " ativo" : ""}${!m.disponivel ? " breve" : ""}`, role: "radio", "aria-checked": String(ativo), "data-modo": m.id, disabled: !m.disponivel },
+        iconeSvg(ic, "ic modo-opt-ic"),
+        el("span", { class: "modo-opt-corpo" }, el("span", { class: "modo-opt-topo" }, el("b", { text: m.nome }), el("span", { class: tagCl, text: m.selo })), el("span", { class: "modo-opt-desc", text: m.resumo })),
+      );
+    }),
+  );
+
+  $("#nota-modo").textContent = llm
+    ? `No modo Normal, a IA (${info.modelo}) aplica o prompt ${info.versao_prompt} e escreve o diagnóstico de cada lead.`
+    : "No modo Rápido, as regras do especialista rodam em código: offline, sem chave, sem custo e para 1.000+ leads.";
+  $("#nota-chave").textContent = info.chave_no_env
+    ? "Há uma chave no arquivo .env da sua máquina. Este campo é opcional. O servidor não salva a chave."
+    : "Cole a sua chave gratuita do Groq. Ela vale só para esta sessão. O servidor não salva a chave.";
+  $("#aviso-limites").replaceChildren(
+    el("b", { text: "CUIDADO" }),
+    " ",
+    `A chave gratuita aceita ${numero(info.pedidos_por_dia)} pedidos por dia e ${numero(info.tokens_por_minuto)} tokens por minuto. Cerca de 90 a 100 leads novos levam de 12 a 14 minutos. Leads já classificados vêm do cache. O modo Rápido não tem limite.`,
+  );
+
+  const linha = (k, v) => [el("dt", { text: k }), el("dd", { text: v })];
+  $("#sistema").replaceChildren(
+    ...linha("versão", `v${info.versao}`),
+    ...linha("modelo", info.modelo),
+    ...linha("prompt", info.versao_prompt),
+    ...linha("chave no .env", simNao(info.chave_no_env)),
+    ...linha("campos enviados", numero(info.campos_para_llm.length)),
+  );
+  $("#campos").replaceChildren(...info.campos_para_llm.map((c) => el("span", { text: c })));
+}
+
+function preencherControlesAvancado() {
+  const info = estado.info || {};
+  $("#adv-modelo").replaceChildren(el("option", { value: info.modelo || "", text: info.modelo || "openai/gpt-oss-120b" }));
+  const prompts = info.prompts_disponiveis || ["v4", "v3", "v2"];
+  $("#adv-prompt").replaceChildren(
+    ...prompts.map((p) => el("option", { value: p, text: p === (info.versao_prompt || "v4") ? `${p} · atual` : p, selected: p === estado.opcoes.versao_prompt })),
+  );
+  $("#adv-temp").value = String(estado.opcoes.temperatura);
+  $("#adv-temp-val").textContent = String(estado.opcoes.temperatura);
+  $("#adv-cache").checked = estado.opcoes.usar_cache;
+}
+
+$("#modo-cards")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-modo]");
+  if (btn && !btn.disabled) definirModo(btn.dataset.modo);
+});
+$("#chave")?.addEventListener("input", (e) => {
+  sincronizarInputsChave(e.target.value, e.target);
+  if (estado.tela === "nova") desenharWizard();
+});
+
+// ---------- Eventos globais (clique fora + teclado) ----------
 
 document.addEventListener("click", (evento) => {
   if (evento.target.closest('[data-fechar-aviso="ia"]')) return dispensarAvisoIa();
@@ -1747,290 +2477,66 @@ document.addEventListener("click", (evento) => {
   if (estado.filtroDataAberto && !evento.target.closest("#hist-filtro-wrap")) fecharFiltroData(false);
 });
 
-$("#linhas").addEventListener("click", (evento) => {
-  if (evento.target.closest('[data-acao="limpar-filtros"]')) return limparFiltros();
-  const linha = evento.target.closest("tr[data-id]");
-  if (linha) selecionar(linha.dataset.id);
-});
-
 document.addEventListener("keydown", (evento) => {
-  if (evento.key === "Escape" && estado.filtrosAberto) {
-    evento.preventDefault();
-    return fecharFiltros(true);
+  if (evento.key === "Escape") {
+    for (const id of ["modal-comparar", "modal-detalhes"]) {
+      if (!$(`#${id}`).hidden) {
+        evento.preventDefault();
+        return fecharModal(id);
+      }
+    }
+    if (estado.filtrosAberto) {
+      evento.preventDefault();
+      return fecharFiltros(true);
+    }
+    if (estado.filtroDataAberto) {
+      evento.preventDefault();
+      return fecharFiltroData(true);
+    }
+    if (estado.tela === "ranking" && !estado.detFechado) {
+      evento.preventDefault();
+      return fecharDetalhe(true);
+    }
   }
-  if (evento.key === "Escape" && estado.filtroDataAberto) {
+
+  if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey) && estado.tela === "nova" && estado.etapaWizard === 2) {
     evento.preventDefault();
-    return fecharFiltroData(true);
-  }
-  if (evento.key === "Escape" && telaEstreita.matches && shell.dataset.menu === "aberto") {
-    abrirMenu(false, false);
-    return $("#menu-botao").focus();
-  }
-  if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
-    evento.preventDefault();
-    if (estado.tela !== "nova") irPara("nova");
     return classificar();
   }
-  if (estado.filtrosAberto || estado.filtroDataAberto || estado.tela !== "nova" || !estado.ranking || evento.target?.matches?.("input, textarea, select")) return;
-  const lista = listaFiltrada();
-  const posicao = lista.findIndex((lead) => lead.lead_id === estado.selId);
-  let novo;
-  if (evento.key === "ArrowDown") novo = lista[Math.min(posicao + 1, lista.length - 1)]?.lead_id;
-  else if (evento.key === "ArrowUp") novo = lista[Math.max(posicao - 1, 0)]?.lead_id;
-  else if (evento.key === "Escape") novo = null;
-  else return;
-  evento.preventDefault();
-  selecionar(novo ?? null);
+
+  if (estado.tela !== "ranking" || !estado.ranking || estado.filtrosAberto || evento.target?.matches?.("input, textarea, select")) return;
+
+  const lista = estado.filtrados || [];
+  const pos = lista.findIndex((l) => l.lead_id === estado.selId);
+  if (evento.key === "ArrowDown") {
+    evento.preventDefault();
+    selecionarLead(lista[Math.min(pos + 1, lista.length - 1)]?.lead_id ?? null);
+  } else if (evento.key === "ArrowUp") {
+    evento.preventDefault();
+    selecionarLead(lista[Math.max(pos - 1, 0)]?.lead_id ?? null);
+  } else if ((evento.key === "w" || evento.key === "W") && !evento.ctrlKey && !evento.metaKey) {
+    const lead = lista[pos];
+    if (lead) abrirWhatsappDoLead(lead);
+  } else if ((evento.key === "c" || evento.key === "C") && !evento.ctrlKey && !evento.metaKey && !window.getSelection()?.toString()) {
+    const lead = lista[pos];
+    if (lead) copiarTexto(lead.gancho_abordagem || `${lead.empresa} — ${lead.motivo}`, null);
+  }
 });
 
-// ---------- baixar ----------
+// ---------- Inicialização ----------
 
-$("#baixar").addEventListener("click", () => {
-  // Mesmo formato da linha de comando: ";" como separador, vírgula decimal e BOM, para abrir no Excel em português.
-  const temBriefing = estado.ranking.some((lead) => lead.tipo_oferta || lead.gancho_abordagem);
-  const colunas = ["posicao", "empresa", "categoria", "bairro", "cidade", "nota", "avaliacoes", "bom_lead", "prioridade", "motivo"];
-  if (temBriefing) colunas.push("tipo_oferta", "lacunas", "gancho_abordagem");
-  const celula = (valor) => {
-    const texto = valor == null ? "" : Array.isArray(valor) ? valor.join(" | ") : String(valor);
-    return /[;"\n\r]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
-  };
-  const linhas = estado.ranking.map((lead) =>
-    colunas
-      .map((coluna) => {
-        if (coluna === "nota") return lead.nota == null ? "" : String(lead.nota).replace(".", ",");
-        if (coluna === "bom_lead") return simNao(lead.bom_lead);
-        return celula(lead[coluna]);
-      })
-      .join(";"),
-  );
-  const csv = "﻿" + [colunas.join(";"), ...linhas].join("\r\n");
-  const link = el("a", { href: URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })), download: estado.nomeArquivo.replace(/\.csv$/i, "") + "_ranqueado.csv" });
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-  anunciar("CSV ranqueado baixado.");
-});
-
-// ---------- redimensionar colunas (Nova análise) ----------
-
-const novaApp = $("#nova-app");
-const COLUNAS_NOVA = {
-  side: { varCss: "--side-w", chave: "vitra-nova-side", min: 210, max: 520, seletor: "#painel-etapas", rotulo: "painel de etapas" },
-  det: { varCss: "--det-w", chave: "vitra-nova-det", min: 240, max: 680, seletor: "#det", rotulo: "painel de detalhe" },
-};
-const MIN_MAIN = 340;
-const largurasDesejadas = { side: null, det: null };
-
-function lerLarguraSalva(lado) {
-  const cfg = COLUNAS_NOVA[lado];
-  const valor = Number(lembrado(cfg.chave));
-  return Number.isFinite(valor) && valor >= cfg.min && valor <= cfg.max ? Math.round(valor) : null;
-}
-
-function atualizarAriaDivisores() {
-  if (!novaApp) return;
-  const larguraApp = novaApp.getBoundingClientRect().width;
-  const detOculto = novaApp.classList.contains("det-fechado");
-  const divisoresPx = detOculto ? 1 : 2;
-  for (const [lado, cfg] of Object.entries(COLUNAS_NOVA)) {
-    const divisor = novaApp.querySelector(`[data-divisor="${lado}"]`);
-    const painel = $(cfg.seletor);
-    if (!divisor || !painel) continue;
-    const atual = Math.round(painel.getBoundingClientRect().width);
-    if (atual > 0) divisor.setAttribute("aria-valuenow", String(atual));
-    if (larguraApp > 900) {
-      const outro = detOculto && lado === "side" ? 0 : $(COLUNAS_NOVA[lado === "side" ? "det" : "side"].seletor).getBoundingClientRect().width;
-      const maxReal = Math.max(cfg.min, Math.min(cfg.max, Math.floor(larguraApp - outro - MIN_MAIN - divisoresPx)));
-      divisor.setAttribute("aria-valuemax", String(maxReal));
-    }
-  }
-}
-
-function limitesDaColuna(lado) {
-  const cfg = COLUNAS_NOVA[lado];
-  const larguraApp = novaApp.getBoundingClientRect().width;
-  const detOculto = novaApp.classList.contains("det-fechado");
-  const outroLado = lado === "side" ? "det" : "side";
-  const larguraOutro = detOculto && lado === "side" ? 0 : $(COLUNAS_NOVA[outroLado].seletor).getBoundingClientRect().width;
-  const divisoresPx = detOculto ? 1 : 2;
-  const maxDisponivel = Math.floor(larguraApp - larguraOutro - MIN_MAIN - divisoresPx);
-  return { min: cfg.min, max: Math.max(cfg.min, Math.min(cfg.max, maxDisponivel)) };
-}
-
-function aplicarLarguraColuna(lado, largura, salvar = true) {
-  const cfg = COLUNAS_NOVA[lado];
-  const arredondada = Math.round(largura);
-  novaApp.style.setProperty(cfg.varCss, `${arredondada}px`);
-  if (salvar) {
-    largurasDesejadas[lado] = arredondada;
-    guardar(cfg.chave, String(arredondada));
-    atualizarAriaDivisores();
-  }
-}
-
-function restaurarColuna(lado, falar = true) {
-  const cfg = COLUNAS_NOVA[lado];
-  largurasDesejadas[lado] = null;
-  novaApp.style.removeProperty(cfg.varCss);
-  esquecer(cfg.chave);
-  requestAnimationFrame(atualizarAriaDivisores);
-  if (falar) anunciar(`Largura padrão do ${cfg.rotulo} restaurada.`);
-}
-
-function ajustarColunasAoEspaco() {
-  if (!novaApp || document.body.classList.contains("redimensionando")) return;
-  const larguraApp = novaApp.getBoundingClientRect().width;
-  if (larguraApp <= 900) return;
-
-  // Reaplica os valores desejados antes de conferir se ainda cabem junto do centro mínimo.
-  for (const [lado, cfg] of Object.entries(COLUNAS_NOVA)) {
-    if (largurasDesejadas[lado] != null) novaApp.style.setProperty(cfg.varCss, `${largurasDesejadas[lado]}px`);
-    else novaApp.style.removeProperty(cfg.varCss);
-  }
-
-  const detOculto = novaApp.classList.contains("det-fechado");
-  let sideW = $("#painel-etapas").getBoundingClientRect().width;
-  let detW = detOculto ? 0 : $("#det").getBoundingClientRect().width;
-  const divisoresPx = detOculto ? 1 : 2;
-  const excesso = Math.ceil(sideW + detW + MIN_MAIN + divisoresPx - larguraApp);
-  if (excesso > 0) {
-    const folgaSide = Math.max(0, sideW - COLUNAS_NOVA.side.min);
-    const folgaDet = detOculto ? 0 : Math.max(0, detW - COLUNAS_NOVA.det.min);
-    const folgaTotal = folgaSide + folgaDet;
-    if (folgaTotal > 0) {
-      const tirarSide = Math.min(folgaSide, Math.round((excesso * folgaSide) / folgaTotal));
-      const tirarDet = Math.min(folgaDet, excesso - tirarSide);
-      if (tirarSide > 0) novaApp.style.setProperty("--side-w", `${Math.round(sideW - tirarSide)}px`);
-      if (tirarDet > 0) novaApp.style.setProperty("--det-w", `${Math.round(detW - tirarDet)}px`);
-    }
-  }
-  atualizarAriaDivisores();
-}
-
-function iniciarDivisoresNova() {
-  if (!novaApp) {
-    // Se o navegador serviu um index.html antigo do cache junto do app.js novo, força 1 recarregamento limpo.
-    try {
-      if (!sessionStorage.getItem("vitra-recarregou")) {
-        sessionStorage.setItem("vitra-recarregou", "1");
-        location.replace(`/?v=${Date.now()}${location.hash}`);
-      }
-    } catch {
-      // navegador sem sessionStorage
-    }
-    return;
-  }
-  try {
-    sessionStorage.removeItem("vitra-recarregou");
-  } catch {
-    // navegador sem sessionStorage
-  }
-  for (const lado of Object.keys(COLUNAS_NOVA)) {
-    const salva = lerLarguraSalva(lado);
-    if (salva != null) {
-      largurasDesejadas[lado] = salva;
-      novaApp.style.setProperty(COLUNAS_NOVA[lado].varCss, `${salva}px`);
-    }
-  }
-
-  novaApp.querySelectorAll(".divisor").forEach((divisor) => {
-    const lado = divisor.dataset.divisor;
-    const cfg = COLUNAS_NOVA[lado];
-    if (!cfg) return;
-    let arrasto = null;
-
-    divisor.addEventListener("pointerdown", (evento) => {
-      if (evento.pointerType === "mouse" && evento.button !== 0) return;
-      if (novaApp.getBoundingClientRect().width <= 900) return;
-      evento.preventDefault();
-      const larguraInicial = $(cfg.seletor).getBoundingClientRect().width;
-      const limites = limitesDaColuna(lado);
-      arrasto = { id: evento.pointerId, xInicial: evento.clientX, larguraInicial, limites, atual: Math.round(larguraInicial), raf: 0 };
-      try {
-        divisor.setPointerCapture(evento.pointerId);
-      } catch {
-        // ponteiro sintético sem captura ativa
-      }
-      divisor.classList.add("ativo");
-      document.body.classList.add("redimensionando");
-    });
-
-    divisor.addEventListener("pointermove", (evento) => {
-      if (!arrasto || evento.pointerId !== arrasto.id) return;
-      const delta = evento.clientX - arrasto.xInicial;
-      const alvo = lado === "side" ? arrasto.larguraInicial + delta : arrasto.larguraInicial - delta;
-      const limitada = Math.round(Math.min(arrasto.limites.max, Math.max(arrasto.limites.min, alvo)));
-      if (limitada === arrasto.atual) return;
-      arrasto.atual = limitada;
-      if (!arrasto.raf) {
-        arrasto.raf = requestAnimationFrame(() => {
-          if (!arrasto) return;
-          arrasto.raf = 0;
-          aplicarLarguraColuna(lado, arrasto.atual, false);
-        });
-      }
-    });
-
-    const encerrar = (evento) => {
-      if (!arrasto || evento.pointerId !== arrasto.id) return;
-      if (arrasto.raf) cancelAnimationFrame(arrasto.raf);
-      const final = arrasto.atual;
-      arrasto = null;
-      if (divisor.hasPointerCapture(evento.pointerId)) divisor.releasePointerCapture(evento.pointerId);
-      divisor.classList.remove("ativo");
-      document.body.classList.remove("redimensionando");
-      aplicarLarguraColuna(lado, final, true);
-    };
-    divisor.addEventListener("pointerup", encerrar);
-    divisor.addEventListener("pointercancel", encerrar);
-
-    divisor.addEventListener("dblclick", () => restaurarColuna(lado));
-
-    divisor.addEventListener("keydown", (evento) => {
-      if (evento.key === "Home" || evento.key === "Enter") {
-        evento.preventDefault();
-        evento.stopPropagation();
-        return restaurarColuna(lado);
-      }
-      if (evento.key !== "ArrowLeft" && evento.key !== "ArrowRight") return;
-      if (novaApp.getBoundingClientRect().width <= 900) return;
-      evento.preventDefault();
-      evento.stopPropagation();
-      const passo = evento.shiftKey ? 48 : 16;
-      const sinal = (lado === "side") === (evento.key === "ArrowRight") ? 1 : -1;
-      const limites = limitesDaColuna(lado);
-      const atual = $(cfg.seletor).getBoundingClientRect().width;
-      const nova = Math.min(limites.max, Math.max(limites.min, atual + sinal * passo));
-      aplicarLarguraColuna(lado, nova, true);
-      anunciar(`Largura do ${cfg.rotulo} ajustada para ${Math.round(nova)} pixels.`);
-    });
-  });
-
-  if (typeof ResizeObserver === "function") {
-    new ResizeObserver(() => ajustarColunasAoEspaco()).observe(novaApp);
-  }
-}
-
-iniciarDivisoresNova();
-
-// ---------- início ----------
-
-function desenharTudo() {
-  desenharModo();
-  desenharEtapas();
-  desenharRanking();
-}
-
-abrirMenu(!telaEstreita.matches && lembrado("vitra-menu") !== "fechado", false);
+iniciarDivisorRanking();
 
 (async () => {
   try {
     estado.info = await buscarJson("/api/info");
+    estado.opcoes.versao_prompt = estado.info.versao_prompt || "v4";
   } catch {
     mostrarTela("nova");
-    mostrarErro("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.");
+    mostrarErroNova("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.", 1);
     return;
   }
-  desenharSistema();
-  desenharTudo();
-  mostrarTela(telaDoEndereco());
+  preencherControlesAvancado();
+  desenharConfig();
+  await aplicarRota();
 })();

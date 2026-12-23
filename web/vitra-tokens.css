@@ -1,67 +1,78 @@
 /* ==========================================================
-   VITRA — Design tokens
-   Copie este bloco para web/style.css (sem build, sem libs).
+   VITRA — Design tokens (Vitra Design · Figma UX)
    ========================================================== */
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  /* --- Marca (decidida) --- */
-  --vinho:        #73031C;
-  --bege:         #ECD3B5;
+  /* --- Marca --- */
+  --vinho:        #800a24;
+  --bege:         #f5dec7;
   --preto:        #000000;
 
-  /* --- Escala vinho (derivada) --- */
-  --vinho-900:    #2A0109;
-  --vinho-800:    #3F020F;
-  --vinho-700:    #560216;
-  --vinho-600:    #73031C; /* marca */
-  --vinho-500:    #8E1530;
-  --vinho-400:    #A93A50;
+  /* --- Escala vinho --- */
+  --vinho-900:    #2a0109;
+  --vinho-800:    #440513;
+  --vinho-700:    #63071b;
+  --vinho-600:    #800a24; /* marca */
+  --vinho-500:    #9a1432;
+  --vinho-400:    #c43c59;
 
-  /* --- Escala bege (derivada) --- */
-  --bege-50:      #FAF3EA;
-  --bege-100:     #F4E5D2;
-  --bege-200:     #ECD3B5; /* marca */
-  --bege-300:     #D6B892;
-  --bege-400:     #B39573;
-  --bege-500:     #8A7259;
+  /* --- Escala bege --- */
+  --bege-50:      #fcf6ef;
+  --bege-100:     #f5dec7;
+  --bege-200:     #e7c599;
+  --bege-300:     #d6b892;
+  --bege-400:     #b3a292;
+  --bege-500:     #8a7b6e;
 
-  /* --- Superfícies (preto quente) --- */
-  --fundo:        #0A0607;
-  --superficie-1: #130C0E;
-  --superficie-2: #1C1215;
-  --superficie-3: #26191C;
-  --linha:        rgba(236, 211, 181, 0.12);
-  --linha-forte:  rgba(236, 211, 181, 0.24);
+  /* --- Superfícies (preto neutro quente do Figma) --- */
+  --fundo:        #070708;
+  --superficie-0: #0b0a0b;
+  --superficie-1: #131112;
+  --superficie-2: #1c181a;
+  --superficie-3: #262122;
+  --linha:        #2b2626;
+  --linha-forte:  #3d3636;
 
   /* --- Texto --- */
-  --texto:        #ECD3B5;
-  --texto-2:      #B39573;
-  --texto-3:      #7A6553;
+  --texto:        #f5dec7;
+  --texto-2:      #b3a292;
+  --texto-3:      #8a7b6e;
 
   /* --- Semânticas --- */
-  --positivo:     #A8BF8A; /* bom_lead = sim */
-  --atencao:      #E3A857; /* CUIDADO / rate limit */
-  --erro:         #F08A7A; /* ATENÇÃO / falha */
-  --info:         #9DB4C9; /* cache / neutro */
+  --positivo:     #4ade80;
+  --positivo-bg:  #13261b;
+  --positivo-bd:  #2c5a3f;
+
+  --info:         #60a5fa;
+  --info-bg:      #132033;
+  --info-bd:      #25446e;
+
+  --atencao:      #e3a857;
+  --atencao-bg:   #261c0f;
+  --atencao-bd:   #4d3719;
+
+  --erro:         #f08a7a;
+  --erro-bg:      #2b1414;
+  --erro-bd:      #5c2828;
 
   /* --- Tipografia --- */
-  --font-ui:      'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-ui:      'Inter', 'Plus Jakarta Sans', system-ui, sans-serif;
   --font-voz:     'Newsreader', Georgia, serif;
   --font-dado:    'JetBrains Mono', ui-monospace, monospace;
 
   /* --- Espaço (base 4) --- */
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
-  --s6: 32px; --s7: 48px; --s8: 64px; --s9: 96px;
+  --s6: 32px; --s7: 48px;
 
   /* --- Raio --- */
-  --r-sm: 4px; --r-md: 8px; --r-lg: 14px; --r-pill: 999px;
+  --r-sm: 6px; --r-md: 10px; --r-lg: 12px; --r-xl: 16px; --r-pill: 999px;
 
-  /* --- Sombra (o preto cria profundidade) --- */
-  --sombra-1: 0 1px 0 rgba(236,211,181,.05) inset, 0 1px 2px rgba(0,0,0,.6);
-  --sombra-2: 0 1px 0 rgba(236,211,181,.06) inset, 0 12px 32px -8px rgba(0,0,0,.8);
+  /* --- Sombra --- */
+  --sombra-1: 0 1px 0 rgba(245,222,199,.04) inset, 0 1px 2px rgba(0,0,0,.5);
+  --sombra-2: 0 1px 0 rgba(245,222,199,.05) inset, 0 14px 36px -8px rgba(0,0,0,.85);
 
   /* --- Movimento --- */
-  --ease: cubic-bezier(.2,.7,.2,1);
-  --dur-1: 120ms; --dur-2: 220ms;
+  --ease: cubic-bezier(.22,1,.36,1);
+  --dur-1: 140ms; --dur-2: 240ms;
 }

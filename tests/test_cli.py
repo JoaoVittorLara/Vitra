@@ -130,10 +130,13 @@ def test_ranquear_em_etapas_com_llm_avisa_cache_e_guarda_regras(monkeypatch):
 
     etapas = list(ranquear_em_etapas(leads, "llm"))
 
-    assert etapas[:2] == [
-        {"feitos": 1, "total": 2, "do_cache": True},
-        {"feitos": 2, "total": 2, "do_cache": False},
+    assert [(e["feitos"], e["total"], e["do_cache"]) for e in etapas[:2]] == [
+        (1, 2, True),
+        (2, 2, False),
     ]
+    assert etapas[0]["lead_atual"]["empresa"] == leads.iloc[0]["empresa"]
+    assert etapas[0]["lead_atual"]["bom_lead"] is False
+    assert etapas[0]["lead_atual"]["prioridade"] == 3
     tabela = etapas[2]["ranking"]
     assert len(tabela) == 2
     assert set(tabela["do_cache"]) == {True, False}

@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from src.load import carregar_gabarito, carregar_leads
+from src.load import carregar_gabarito, carregar_leads, extrair_contatos_locais, inspecionar_csv
 
 CSV_FICTICIO = Path(__file__).parent.parent / "data" / "leads_ficticios.csv"
 
@@ -170,3 +170,33 @@ def test_carregar_gabarito_sem_coluna_de_veredito_levanta_erro(tmp_path):
 
     with pytest.raises(ValueError, match="bom_lead"):
         carregar_gabarito(arquivo)
+
+
+def test_inspecionar_csv_conta_linhas_sem_nome_duplicados_e_sites(tmp_path):
+    linhas = CSV_FICTICIO.read_text(encoding="utf-8-sig").splitlines()
+    sem_nome = ";Padaria;;;;;;;;;;Rua X, 1;Centro;Cidade;SP;12000-000;4,5;10;;;"
+    arquivo = tmp_path / "avisos.csv"
+    arquivo.write_text("\n".join([linhas[0], linhas[1], linhas[1], linhas[2], sem_nome]), encoding="utf-8-sig")
+
+    resumo = inspecionar_csv(arquivo)
+
+    assert resumo["total_linhas"] == 4
+    assert resumo["sem_nome"] == 1
+    assert resumo["duplicados"] == 1
+    assert resumo["leads_validos"] == 2
+    assert resumo["com_site"] == 1
+    assert resumo["sem_site"] == 1
+    assert len(resumo["avisos"]) == 2
+    assert len(carregar_leads(arquivo)) == 2
+
+
+def test_extrair_contatos_locais_separa_contatos_sem_alterar_carregar_leads(leads):
+    contatos = extrair_contatos_locais(CSV_FICTICIO)
+    trigo = lead(leads, "Panificadora Trigo e Mel")
+    amigo = lead(leads, "Pet Shop Amigo Fiel")
+
+    assert contatos[trigo["lead_id"]]["whatsapp"] == "(12) 90000-0102"
+    assert contatos[trigo["lead_id"]]["link_whatsapp"] == "https://wa.me/5512900000102"
+    assert contatos[trigo["lead_id"]]["site_url"] == "https://trigoemel.example"
+    assert "maps.google.com" in contatos[trigo["lead_id"]]["google_maps_url"]
+    assert "site_url" not in contatos[amigo["lead_id"]]  # site é só Instagram

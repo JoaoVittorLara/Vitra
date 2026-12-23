@@ -2,11 +2,12 @@
 
 from types import SimpleNamespace
 
+import pandas as pd
 import pytest
 from pydantic import ValidationError
 
 from src import config
-from src.llm import classificar, dados_para_llm
+from src.llm import classificar, dados_para_llm, limpar_cache_leads, veio_do_cache
 
 
 class ClienteFalso:
@@ -132,3 +133,36 @@ def test_dados_para_llm_troca_nota_vazia_por_nulo(lead):
     assert dados["faixa_avaliacoes"] == "alta"
     assert dados["perfil_presenca"] == "redes_sem_site"
     assert "empresa" not in dados and "lead_id" not in dados
+
+
+def test_classificar_com_usar_cache_false_chama_api_de_novo(lead, tmp_path):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+    classificar(lead, cliente, tmp_path)
+    classificar(lead, cliente, tmp_path, usar_cache=False)
+
+    assert cliente.chamadas == 2
+
+
+def test_classificar_com_temperatura_ou_prompt_diferente_usa_chave_propria(lead, tmp_path):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+    classificar(lead, cliente, tmp_path, temperatura=0.0)
+    classificar(lead, cliente, tmp_path, temperatura=0.4)
+    classificar(lead, cliente, tmp_path, versao_prompt="v3")
+
+    assert cliente.chamadas == 3
+    assert cliente.enviado["temperature"] == 0.0
+    assert veio_do_cache(lead, tmp_path, temperatura=0.4)
+    assert veio_do_cache(lead, tmp_path, versao_prompt="v3")
+
+
+def test_limpar_cache_leads_apaga_apenas_os_leads_do_lote(lead, tmp_path):
+    cliente = ClienteFalso(RESPOSTA_VALIDA)
+    outro = {**lead, "lead_id": "L0000000002", "categoria": "Barbearia"}
+    classificar(lead, cliente, tmp_path)
+    classificar(outro, cliente, tmp_path)
+
+    removidos = limpar_cache_leads(pd.DataFrame([lead]), tmp_path)
+
+    assert removidos == 1
+    assert not veio_do_cache(lead, tmp_path)
+    assert veio_do_cache(outro, tmp_path)

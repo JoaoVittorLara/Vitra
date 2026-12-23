@@ -89,3 +89,31 @@ def test_painel_mostra_no_maximo_cinco_ultimas_analises():
 
     assert painel["arquivos"] == 6
     assert [item["id"] for item in painel["ultimas"]] == list(reversed(ids[1:]))
+
+
+def test_salvar_guarda_duracao_e_contatos_locais():
+    contatos = {"L1": {"whatsapp": "(12) 90000-0101", "site_url": "https://a.example"}}
+    id_analise = historico.salvar([lead("L1")], "a.csv", "llm", duracao_segundos=12.46, contatos_locais=contatos)
+
+    analise = historico.abrir(id_analise)
+    assert analise["duracao_segundos"] == 12.5
+    assert analise["contatos_locais"] == contatos
+    assert historico.resumo(analise)["duracao_segundos"] == 12.5
+
+
+def test_atualizar_status_e_veredito_do_lead():
+    id_analise = historico.salvar([lead("L1", motivo="Antigo.")], "a.csv", "llm")
+
+    atualizado = historico.atualizar_status_lead(id_analise, "L1", "contatado")
+    assert atualizado["status_comercial"] == "contatado"
+    assert historico.abrir(id_analise)["ranking"][0]["status_comercial"] == "contatado"
+
+    with pytest.raises(ValueError):
+        historico.atualizar_status_lead(id_analise, "L1", "invalido")
+
+    assert historico.atualizar_status_lead(id_analise, "L999", "respondeu") is None
+
+    regen = historico.atualizar_veredito_lead(id_analise, "L1", {"motivo": "Novo motivo.", "gancho_abordagem": "Olá!"})
+    assert regen["motivo"] == "Novo motivo."
+    assert regen["gancho_abordagem"] == "Olá!"
+    assert regen["do_cache"] is False
