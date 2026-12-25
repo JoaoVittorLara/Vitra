@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 22/12/2026, com Python 3.14.7 no Windows 11. 120 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 25/12/2026, com Python 3.14.7 no Windows 11. 149 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 

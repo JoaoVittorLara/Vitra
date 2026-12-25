@@ -7,7 +7,14 @@ import pytest
 from pydantic import ValidationError
 
 from src import config
-from src.llm import classificar, dados_para_llm, limpar_cache_leads, veio_do_cache
+from src.llm import (
+    classificar,
+    classificar_lote,
+    dados_para_llm,
+    limpar_cache_leads,
+    montar_ficha_compacta,
+    veio_do_cache,
+)
 
 
 class ClienteFalso:
@@ -166,3 +173,129 @@ def test_limpar_cache_leads_apaga_apenas_os_leads_do_lote(lead, tmp_path):
     assert removidos == 1
     assert not veio_do_cache(lead, tmp_path)
     assert veio_do_cache(outro, tmp_path)
+
+
+def test_ficha_compacta_nunca_inclui_pii_nem_empresa(lead):
+    lead_completo = {
+        **lead,
+        "telefone": "(12) 3000-0101",
+        "whatsapp": "(12) 90000-0101",
+        "email": "dono@padaria.example",
+        "site_url": "https://padaria.example",
+        "benchmark_fato": "nota 4,7 acima da média do bairro (4,3)",
+        "is_rede": True,
+        "unidades_no_csv": 3,
+        "email_gratuito_com_site": True,
+    }
+    ficha = montar_ficha_compacta(lead_completo, idx_lote=1, tecnico={"fatos": ["CMS: WordPress", "PageSpeed mobile: 38/100"]})
+
+    assert ficha.startswith("#1 | Padaria")
+    assert "WordPress" in ficha
+    assert "38/100" in ficha
+    for proibido in ("Empresa Exemplo", "L0000000001", "3000-0101", "90000-0101", "@padaria", "http", "wa.me"):
+        assert proibido not in ficha
+
+
+def test_classificar_lote_envia_5_leads_em_1_chamada_e_reaproveita_cache_por_lead(lead, tmp_path):
+    lote_leads = [{**lead, "lead_id": f"L00{i}", "avaliacoes": 100 + i * 10} for i in range(1, 6)]
+    resposta_lote = (
+        '{"resultados": ['
+        + ",".join(
+            f'{{"id": {i}, "bom": true, "prio": 1, "oferta": "site_novo", '
+            f'"motivo": "Lead {i} com boa avaliação.", "lacunas": ["Sem site próprio"], "msg": "Olá!"}}'
+            for i in range(1, 6)
+        )
+        + "]}"
+    )
+    cliente = ClienteFalso(resposta_lote)
+
+    res1 = classificar_lote(lote_leads, cliente=cliente, pasta_cache=tmp_path, tamanho_lote=5, pausa_entre_lotes=0.0)
+    assert cliente.chamadas == 1
+    assert len(res1) == 5
+    assert all(ver.bom_lead and not do_cache for ver, do_cache in res1)
+
+    # Segunda chamada com mesma persona lê 100% do cache (0 chamadas à API)
+    res2 = classificar_lote(lote_leads, cliente=cliente, pasta_cache=tmp_path, tamanho_lote=5, pausa_entre_lotes=0.0)
+    assert cliente.chamadas == 1
+    assert all(do_cache for _, do_cache in res2)
+
+    # Persona diferente invalida a chave do cache e chama novamente
+    res3 = classificar_lote(
+        lote_leads, cliente=cliente, pasta_cache=tmp_path, persona="trafego_seo", tamanho_lote=5, pausa_entre_lotes=0.0
+    )
+    assert cliente.chamadas == 2
+    assert all(not do_cache for _, do_cache in res3)
+
+
+def test_classificar_lote_faz_fallback_unitario_quando_item_falta(lead, tmp_path):
+    lote_leads = [lead, {**lead, "lead_id": "L002", "categoria": "Barbearia"}]
+    respostas = iter(
+        [
+            '{"resultados": [{"id": 1, "bom": true, "prio": 1, "oferta": "site_novo", "motivo": "Ok 1.", "lacunas": ["Sem site"], "msg": "Oi"}]}',
+            '{"resultados": [{"id": 1, "bom": true, "prio": 2, "oferta": "site_novo", "motivo": "Ok 2 fallback.", "lacunas": ["Sem site"], "msg": "Oi 2"}]}',
+        ]
+    )
+
+    class ClienteSequencia:
+        def __init__(self):
+            self.chamadas = 0
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **pedido):
+            self.chamadas += 1
+            return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=next(respostas)))])
+
+    cliente = ClienteSequencia()
+    res = classificar_lote(lote_leads, cliente=cliente, pasta_cache=tmp_path, tamanho_lote=5, pausa_entre_lotes=0.0)
+
+    assert cliente.chamadas == 2
+    assert res[0][0].motivo == "Ok 1."
+    assert res[1][0].motivo == "Ok 2 fallback."
+
+
+def test_lote_envia_max_completion_tokens_e_reasoning_effort_low_para_gpt_oss(lead, tmp_path):
+    resposta = '{"resultados": [{"id": 1, "bom": true, "prio": 1, "oferta": "site_novo", "motivo": "Ok.", "lacunas": ["Sem site"], "msg": "Oi"}]}'
+    cliente = ClienteFalso(resposta)
+
+    classificar_lote([lead], cliente=cliente, pasta_cache=tmp_path, tamanho_lote=5, pausa_entre_lotes=0.0)
+
+    assert "max_tokens" not in cliente.enviado
+    assert cliente.enviado["max_completion_tokens"] >= 2048
+    if "gpt-oss" in config.MODELO.lower():
+        assert cliente.enviado["reasoning_effort"] == "low"
+
+
+def test_lote_faz_fallback_strict_false_e_unitario_em_http_400(lead, tmp_path):
+    class Erro400(Exception):
+        status_code = 400
+
+    lote_leads = [lead, {**lead, "lead_id": "L002", "categoria": "Barbearia"}]
+    pedidos = []
+
+    class Cliente400EmLote:
+        def __init__(self):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self._create))
+
+        def _create(self, **pedido):
+            pedidos.append(pedido)
+            # Recusa lote com mais de 1 ficha (#2 presente), mas aceita ficha unitária com strict=False
+            conteudo = pedido["messages"][1]["content"]
+            if "#2 |" in conteudo:
+                raise Erro400("json_validate_failed")
+            if pedido["response_format"]["json_schema"]["strict"]:
+                raise Erro400("strict unsupported")
+            return SimpleNamespace(
+                choices=[
+                    SimpleNamespace(
+                        message=SimpleNamespace(
+                            content='{"resultados": [{"id": 1, "bom": true, "prio": 2, "oferta": "site_novo", "motivo": "Recuperado.", "lacunas": ["Sem site"], "msg": "Olá!"}]}'
+                        )
+                    )
+                ]
+            )
+
+    res = classificar_lote(lote_leads, cliente=Cliente400EmLote(), pasta_cache=tmp_path, tamanho_lote=5, pausa_entre_lotes=0.0)
+
+    assert len(res) == 2
+    assert all(ver.motivo == "Recuperado." for ver, _ in res)
+    assert any(p["response_format"]["json_schema"]["strict"] is False for p in pedidos)

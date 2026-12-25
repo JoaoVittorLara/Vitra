@@ -196,6 +196,19 @@ def extrair_contatos_locais(caminho) -> dict[str, dict]:
     return contatos
 
 
+def extrair_emails_para_sinal(caminho) -> dict[str, str]:
+    """Lê a coluna E-mail apenas em memória para a Camada 1 sinalizar e-mail gratuito (booleano).
+
+    O endereço nunca é salvo no histórico, nunca vai na resposta da API e nunca vai à LLM.
+    """
+    bruto = _ler_csv_bruto(caminho)
+    bruto = bruto[bruto["Empresa"] != ""].reset_index(drop=True)
+    bruto = bruto.assign(lead_id=_lead_ids(bruto)).drop_duplicates("lead_id")
+    if "E-mail" not in bruto.columns:
+        return {}
+    return {linha["lead_id"]: linha["E-mail"] for _, linha in bruto.iterrows() if linha["E-mail"] != ""}
+
+
 def carregar_gabarito(caminho) -> pd.DataFrame:
     """Lê um arquivo de gabarito e devolve lead_id, bom_lead, prioridade e motivo.
 

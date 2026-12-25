@@ -4,6 +4,22 @@ Todas as mudanças relevantes do Vitra são registradas neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.9.9] - 2026-12-25
+
+Enriquecimento técnico em camadas (offline e web), integração com PageSpeed Insights e motor de economia de tokens.
+
+### Adicionado
+- **Camada 1 offline em todos os modos:** benchmarking automático por bairro/cidade e categoria (com comparação da nota do lead à média local), detector de redes/franquias por domínio, telefone ou marca repetida na lista, validação de celular brasileiro e sinalização de e-mail gratuito em empresas com site próprio (sem expor contatos).
+- **Raio-X HTML leve no modo Normal:** inspeção em 1 requisição com proteção anti-SSRF para detectar CMS/plataforma, Meta Pixel, GTM, Google Ads, GA4, chatbots, SEO local no título/H1, copyright desatualizado, SSL, aviso de LGPD, prova social e nível de conversão.
+- **Integração com Google PageSpeed Insights no modo Normal:** seleção de dispositivo (Celular ou Computador), categorias (Desempenho, SEO, Acessibilidade e Boas práticas), campo opcional de chave e cache técnico local com validade de 10 dias.
+- **Seletor de Persona do vendedor** em **Nova análise** (*Sites e Landing Pages*, *Automação de WhatsApp*, *Tráfego Pago e SEO Local* e *Sistemas e Agendamento*) para direcionar o diagnóstico e a abordagem sugerida.
+- **Motor de economia de tokens:** pré-filtro automático pelas 5 regras (ligado por padrão), opção para pular leads com site já maduro (short-circuit de lead saturado, ligado por padrão), ficha compacta sem dados de contato, classificação em lotes no prompt `v5`, espera progressiva (backoff) contra erro 429 e estimador de cota com limite de 300 leads no modo Normal.
+- **Painel Raio-X Técnico & PageSpeed** e selos de benchmarking, rede/franquia e economia de tokens no detalhe do lead, além do contador de leads economizados ao vivo durante a classificação.
+
+### Alterado
+- Painel **Avançado** na Etapa 2 de **Nova análise** atualizado com os controles ativos de pré-filtro, short-circuit de leads saturados, Raio-X HTML e PageSpeed Insights (removendo a sinalização *Em breve* do PageSpeed).
+- Modo **Normal** passa a usar o prompt `v5` em lotes como padrão na interface, mantendo `v4`, `v3` e `v2` selecionáveis no painel **Avançado**.
+
 ## [0.9.8] - 2026-12-22
 
 Redesign completo da interface, assistente guiado em etapas, sistema de modos e painel de prospecção.

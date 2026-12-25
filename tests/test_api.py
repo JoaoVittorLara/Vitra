@@ -94,6 +94,13 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="rank-busca"' in pagina.text
     assert 'id="hist-busca"' in pagina.text
     assert 'id="modo-cards"' in pagina.text
+    assert 'id="wiz-personas"' in pagina.text
+    assert 'id="adv-prefiltro"' in pagina.text
+    assert 'id="adv-saturado"' in pagina.text
+    assert 'id="adv-html"' in pagina.text
+    assert 'id="adv-pagespeed"' in pagina.text
+    assert 'id="res-cota"' in pagina.text
+    assert 'id="prog-econ"' in pagina.text
     assert 'id="modal-comparar"' in pagina.text
     assert 'id="modal-detalhes"' in pagina.text
     assert 'data-fechar-aviso="ia"' in pagina.text
@@ -151,7 +158,9 @@ def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
     assert dados["chave_no_env"] is True
     assert dados["chave_pagespeed_no_env"] is True
     assert dados["versao"] == config.VERSAO
-    assert dados["prompts_disponiveis"] == ["v4", "v3", "v2"]
+    assert dados["prompts_disponiveis"] == ["v5", "v4", "v3", "v2"]
+    assert len(dados["personas"]) == 4
+    assert dados["limites_modo"]["normal"] == 300
     assert [m["id"] for m in dados["modos"]] == ["rapido", "normal", "profundo"]
     assert dados["modos"][0]["disponivel"] is True
     assert dados["modos"][1]["disponivel"] is True
@@ -268,8 +277,8 @@ def test_classificar_com_classificador_desconhecido_devolve_422(cliente):
 
 @pytest.mark.parametrize(
     ("codigo", "trecho"),
-    [(401, "chave foi recusada"), (429, "limite da chave"), (500, "parou")],
-    ids=["chave inválida", "limite atingido", "outro erro"],
+    [(400, "HTTP 400"), (401, "chave foi recusada"), (429, "limite da chave"), (500, "parou")],
+    ids=["pedido recusado", "chave inválida", "limite atingido", "outro erro"],
 )
 def test_erro_da_llm_vira_mensagem_clara_sem_o_texto_bruto(cliente, monkeypatch, codigo, trecho):
     class ErroDaApi(Exception):
@@ -366,6 +375,37 @@ def test_classificar_valida_opcoes_avancadas_antes_do_stream(cliente):
 
     assert enviar(cliente, conteudo, classificador="regras", versao_prompt="v99").status_code == 400
     assert enviar(cliente, conteudo, classificador="regras", temperatura="1.5").status_code == 400
+    assert enviar(cliente, conteudo, classificador="regras", persona="invalida").status_code == 400
+    assert enviar(cliente, conteudo, classificador="regras", dispositivo_pagespeed="tablet").status_code == 400
+    assert enviar(cliente, conteudo, classificador="regras", tamanho_lote="20").status_code == 400
+
+
+def test_classificar_modo_normal_recusa_acima_de_300_leads_e_rapido_aceita(cliente):
+    cabecalho, primeira_linha = CSV_FICTICIO.read_text(encoding="utf-8-sig").splitlines()[:2]
+    linhas_csv = [cabecalho]
+    for i in range(305):
+        linhas_csv.append(primeira_linha.replace("Padaria Aurora Dourada", f"Padaria Teste {i}"))
+    csv_grande = ("\r\n".join(linhas_csv)).encode("utf-8-sig")
+
+    resp_normal = enviar(cliente, csv_grande, classificador="normal")
+    assert resp_normal.status_code == 400
+    assert "300" in resp_normal.json()["detail"]
+
+    resp_rapido = enviar(cliente, csv_grande, classificador="rapido")
+    assert resp_rapido.status_code == 200
+    assert len(linhas(resp_rapido)[-1]["ranking"]) == 305
+
+
+def test_prefiltro_economiza_chamadas_da_llm_para_leads_reprovados_pelas_regras(cliente, llm_simulada):
+    eventos = linhas(enviar(cliente, CSV_FICTICIO.read_bytes(), classificador="normal", usar_prefiltro_regras="true"))
+    final = eventos[-1]
+
+    # No leads_ficticios.csv existem leads com nota < 4,0 ou só fixo que são descartados sem chamar a LLM.
+    assert final["economizados_regras"] > 0
+    assert len(llm_simulada["clientes"]) == 30 - final["economizados_regras"]
+    origens = {lead["origem_veredito"] for lead in final["ranking"]}
+    assert "regras_prefiltro" in origens
+    assert "llm" in origens
 
 
 def test_classificar_grava_contatos_locais_so_no_historico_e_transmite_lead_atual(cliente, llm_simulada):

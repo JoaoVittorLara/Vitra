@@ -5,6 +5,7 @@ Não há regra de classificação aqui. Para abrir a tela: python api.py
 
 import io
 import json
+import logging
 import socket
 import threading
 import time
@@ -22,9 +23,18 @@ from pydantic import BaseModel
 
 from src import config, historico, llm
 from src.cli import ranquear_em_etapas
-from src.load import COLUNAS, PRESENCA, carregar_leads, extrair_contatos_locais, inspecionar_csv
+from src.enriquecimento.pagespeed import CATEGORIAS_VALIDAS, DISPOSITIVOS_VALIDOS
+from src.load import (
+    COLUNAS,
+    PRESENCA,
+    carregar_leads,
+    extrair_contatos_locais,
+    extrair_emails_para_sinal,
+    inspecionar_csv,
+)
 
 RAIZ = Path(__file__).parent
+log = logging.getLogger(__name__)
 LIMITE_BYTES = 5 * 1024 * 1024  # um CSV do Prospecta com milhares de leads fica bem abaixo de 5 MB
 ENDERECO, PORTA = "127.0.0.1", 8000  # só esta máquina acessa o servidor
 
@@ -60,11 +70,14 @@ class Info(BaseModel):
     chave_pagespeed_no_env: bool = False
     pedidos_por_dia: int = 1000
     tokens_por_minuto: int = 8000
-    campos_para_llm: list[str]  # nomes dos campos que a LLM recebe
-    colunas_enviadas: list[str]  # colunas do CSV cujo valor vai à LLM
-    colunas_sim_ou_nao: list[str]  # colunas do CSV que viram só "tem" ou "não tem"
-    modos: list[dict]  # modos de análise disponíveis e futuros
+    campos_para_llm: list[str]
+    colunas_enviadas: list[str]
+    colunas_sim_ou_nao: list[str]
+    modos: list[dict]
     prompts_disponiveis: list[str] = list(llm.PROMPTS_DISPONIVEIS)
+    personas: list[dict] = []
+    limites_modo: dict[str, int | None] = {}
+    tokens_medios_por_lead: dict[str, int] = {}
 
 
 class Evento(BaseModel):
@@ -74,8 +87,11 @@ class Evento(BaseModel):
     total: int | None = None
     do_cache: bool | None = None
     lead_atual: dict | None = None
+    economizados_regras: int | None = None
+    economizados_saturado: int | None = None
+    fase: str | None = None
     ranking: list[dict] | None = None
-    historico_id: str | None = None  # None quando o histórico não pôde ser gravado
+    historico_id: str | None = None
     duracao_segundos: float | None = None
     erro: str | None = None
 
@@ -86,6 +102,15 @@ class OpcoesLlm(BaseModel):
     versao_prompt: str | None = None
     temperatura: float = 0.0
     usar_cache: bool = True
+    persona: str = "sites_lp"
+    usar_prefiltro_regras: bool = True
+    usar_short_circuit_saturado: bool = True
+    usar_html: bool = True
+    usar_pagespeed: bool = False
+    dispositivo_pagespeed: Literal["mobile", "desktop"] = "mobile"
+    categorias_pagespeed: list[str] = ["performance", "seo"]
+    chave_pagespeed: str = ""
+    tamanho_lote: int = 5
 
 
 class StatusPedido(BaseModel):
@@ -110,7 +135,7 @@ def envio_csv(arquivo: Annotated[UploadFile, File()]) -> tuple[pd.DataFrame, byt
     memoria.name = nome
     try:
         leads = carregar_leads(memoria)
-    except (ValueError, pd.errors.ParserError) as erro:  # inclui arquivo que não é UTF-8
+    except (ValueError, pd.errors.ParserError) as erro:
         raise HTTPException(400, str(erro)) from erro
     if leads.empty:
         raise HTTPException(400, "O CSV não tem nenhum lead.")
@@ -121,21 +146,78 @@ def opcoes_llm_do_envio(
     versao_prompt: Annotated[str | None, Form()] = None,
     temperatura: Annotated[float, Form()] = 0.0,
     usar_cache: Annotated[bool, Form()] = True,
+    persona: Annotated[str, Form()] = "sites_lp",
+    usar_prefiltro_regras: Annotated[bool, Form()] = True,
+    usar_short_circuit_saturado: Annotated[bool, Form()] = True,
+    usar_html: Annotated[bool, Form()] = True,
+    usar_pagespeed: Annotated[bool, Form()] = False,
+    dispositivo_pagespeed: Annotated[str, Form()] = "mobile",
+    categorias_pagespeed: Annotated[str, Form()] = "performance,seo",
+    chave_pagespeed: Annotated[str, Form()] = "",
+    tamanho_lote: Annotated[int, Form()] = 5,
 ) -> OpcoesLlm:
-    """Valida as opções avançadas antes de abrir o stream JSON Lines."""
+    """Valida todas as opções avançadas antes de abrir o stream JSON Lines."""
     versao = versao_prompt.strip() if versao_prompt else None
     if versao is not None and versao not in llm.PROMPTS_DISPONIVEIS:
         raise HTTPException(400, f"Versão de prompt inválida: {versao}. Opções: {', '.join(llm.PROMPTS_DISPONIVEIS)}.")
     if not (0.0 <= temperatura <= 1.0):
         raise HTTPException(400, "A temperatura precisa ficar entre 0 e 1.")
-    return OpcoesLlm(versao_prompt=versao, temperatura=temperatura, usar_cache=usar_cache)
+    persona_limpa = (persona or "sites_lp").strip()
+    if persona_limpa not in config.PERSONAS_VALIDAS:
+        raise HTTPException(400, f"Persona inválida: {persona_limpa}. Opções: {', '.join(config.PERSONAS_VALIDAS)}.")
+    disp = (dispositivo_pagespeed or "mobile").strip().lower()
+    if disp not in DISPOSITIVOS_VALIDOS:
+        raise HTTPException(400, f"Dispositivo PageSpeed inválido: {disp}. Use mobile ou desktop.")
+    cats = [c.strip().lower() for c in (categorias_pagespeed or "").split(",") if c.strip()]
+    cats_invalidas = [c for c in cats if c not in CATEGORIAS_VALIDAS]
+    if cats_invalidas:
+        raise HTTPException(400, f"Categoria PageSpeed inválida: {', '.join(cats_invalidas)}.")
+    if not cats:
+        cats = ["performance", "seo"]
+    if not (1 <= tamanho_lote <= 8):
+        raise HTTPException(400, "O tamanho do lote precisa ficar entre 1 e 8.")
+    return OpcoesLlm(
+        versao_prompt=versao,
+        temperatura=temperatura,
+        usar_cache=usar_cache,
+        persona=persona_limpa,
+        usar_prefiltro_regras=usar_prefiltro_regras,
+        usar_short_circuit_saturado=usar_short_circuit_saturado,
+        usar_html=usar_html,
+        usar_pagespeed=usar_pagespeed,
+        dispositivo_pagespeed=disp,
+        categorias_pagespeed=cats,
+        chave_pagespeed=chave_pagespeed.strip(),
+        tamanho_lote=tamanho_lote,
+    )
+
+
+def _registrar_erro_seguro(erro: Exception) -> None:
+    """Registra no terminal apenas metadados seguros do erro da API, nunca chave nem conteúdo de lead."""
+    codigo = getattr(erro, "status_code", None)
+    corpo = getattr(erro, "body", None)
+    erro_cod = None
+    erro_param = None
+    if isinstance(corpo, dict):
+        bloco = corpo.get("error") if isinstance(corpo.get("error"), dict) else corpo
+        erro_cod = bloco.get("code") or bloco.get("type")
+        erro_param = bloco.get("param")
+    log.warning(
+        "classificacao erro=%s status=%s code=%s param=%s",
+        type(erro).__name__,
+        codigo,
+        erro_cod,
+        erro_param,
+    )
 
 
 def mensagem_de_erro(erro: Exception) -> str:
     """Troca o erro técnico por uma frase que diz o que fazer. Nunca repete o texto bruto da API."""
-    if isinstance(erro, RuntimeError):  # chave ausente: a mensagem é do próprio projeto
+    if isinstance(erro, RuntimeError):
         return f"{erro} Ou cole a chave no campo da tela, ou use o modo regras."
     codigo = getattr(erro, "status_code", None)
+    if codigo == 400:
+        return "A API recusou o formato deste pedido (HTTP 400). Os leads já classificados estão no cache. Tente de novo ou troque o prompt em Avançado."
     if codigo == 401:
         return "A chave foi recusada pelo provedor. Confira a chave e tente de novo."
     if codigo == 429:
@@ -156,6 +238,9 @@ def info() -> Info:
         colunas_sim_ou_nao=list(PRESENCA),
         modos=config.MODOS_ANALISE,
         prompts_disponiveis=list(llm.PROMPTS_DISPONIVEIS),
+        personas=[{"id": p["id"], "nome": p["nome"], "resumo": p["resumo"]} for p in config.PERSONAS_VENDEDOR],
+        limites_modo=dict(config.LIMITES_MODO),
+        tokens_medios_por_lead=dict(config.TOKENS_MEDIOS_POR_LEAD),
     )
 
 
@@ -177,9 +262,17 @@ def limpar_cache(
     envio: Annotated[tuple[pd.DataFrame, bytes, str], Depends(envio_csv)],
     opcoes: Annotated[OpcoesLlm, Depends(opcoes_llm_do_envio)],
 ) -> dict:
-    """Remove do cache só os leads presentes neste CSV (para o prompt e temperatura informados)."""
+    """Remove do cache só os leads presentes neste CSV (para o prompt, persona e temperatura informados)."""
     leads, _, _ = envio
-    removidos = llm.limpar_cache_leads(leads, versao_prompt=opcoes.versao_prompt, temperatura=opcoes.temperatura)
+    try:
+        removidos = llm.limpar_cache_leads(
+            leads,
+            versao_prompt=opcoes.versao_prompt,
+            temperatura=opcoes.temperatura,
+            persona=opcoes.persona,
+        )
+    except TypeError:  # testes que simulam limpar_cache_leads sem persona
+        removidos = llm.limpar_cache_leads(leads, versao_prompt=opcoes.versao_prompt, temperatura=opcoes.temperatura)
     return {"removidos": removidos}
 
 
@@ -199,18 +292,41 @@ def motor_do_envio(
         raise HTTPException(400, str(erro)) from erro
 
 
-@app.post("/classificar")
-def classificar(
+def validar_limite_do_envio(
     envio: Annotated[tuple[pd.DataFrame, bytes, str], Depends(envio_csv)],
     motor: Annotated[str, Depends(motor_do_envio)],
+) -> tuple[pd.DataFrame, bytes, str, str]:
+    """Recusa CSV acima do limite do modo Normal (300 leads) antes de iniciar o stream HTTP 200."""
+    leads, bytes_csv, nome_arquivo = envio
+    limite = config.LIMITES_MODO.get("normal")
+    if motor == "llm" and limite is not None and len(leads) > limite:
+        raise HTTPException(
+            400,
+            f"O modo Normal aceita até {limite} leads por arquivo (este CSV tem {len(leads)}). "
+            "Divida o CSV em partes menores ou use o modo Rápido (1.000+ leads offline).",
+        )
+    return leads, bytes_csv, nome_arquivo, motor
+
+
+@app.post("/classificar")
+def classificar(
+    validado: Annotated[tuple[pd.DataFrame, bytes, str, str], Depends(validar_limite_do_envio)],
     opcoes: Annotated[OpcoesLlm, Depends(opcoes_llm_do_envio)],
     chave: Annotated[str, Form()] = "",
 ) -> Iterable[Evento]:
     """Classifica os leads e responde em JSON Lines: uma linha por lead e, no fim, o ranking."""
-    leads, bytes_csv, nome_arquivo = envio
-    # A chave da tela vale só para este pedido. Ela não é gravada, registrada em log nem devolvida.
+    leads, bytes_csv, nome_arquivo, motor = validado
+    # As chaves da tela valem só para este pedido. Nunca são gravadas, registradas em log nem devolvidas.
     cliente = llm.cliente_com_chave(chave.strip()) if chave.strip() else None
     versao_efetiva = opcoes.versao_prompt or config.VERSAO_PROMPT
+
+    mem_contatos = io.BytesIO(bytes_csv)
+    mem_contatos.name = nome_arquivo
+    contatos_locais = extrair_contatos_locais(mem_contatos)
+    mem_emails = io.BytesIO(bytes_csv)
+    mem_emails.name = nome_arquivo
+    emails_brutos = extrair_emails_para_sinal(mem_emails)
+
     inicio = time.monotonic()
     try:
         for etapa in ranquear_em_etapas(
@@ -220,14 +336,21 @@ def classificar(
             versao_prompt=opcoes.versao_prompt,
             temperatura=opcoes.temperatura,
             usar_cache=opcoes.usar_cache,
+            contatos_locais=contatos_locais,
+            emails_brutos=emails_brutos,
+            persona=opcoes.persona,
+            usar_prefiltro_regras=opcoes.usar_prefiltro_regras,
+            usar_short_circuit_saturado=opcoes.usar_short_circuit_saturado,
+            usar_html=opcoes.usar_html,
+            usar_pagespeed=opcoes.usar_pagespeed,
+            dispositivo_pagespeed=opcoes.dispositivo_pagespeed,
+            categorias_pagespeed=opcoes.categorias_pagespeed,
+            chave_pagespeed=opcoes.chave_pagespeed,
+            tamanho_lote=opcoes.tamanho_lote,
         ):
             if "ranking" in etapa:
                 duracao = round(time.monotonic() - inicio, 1)
-                # to_json troca NaN por null e os tipos do pandas por tipos do JSON
                 ranking = json.loads(etapa["ranking"].to_json(orient="records"))
-                memoria = io.BytesIO(bytes_csv)
-                memoria.name = nome_arquivo
-                contatos_locais = extrair_contatos_locais(memoria)
                 hist_id = gravar_no_historico(
                     ranking,
                     nome_arquivo,
@@ -235,11 +358,20 @@ def classificar(
                     versao_prompt=versao_efetiva,
                     duracao_segundos=duracao,
                     contatos_locais=contatos_locais,
+                    persona=opcoes.persona if motor == "llm" else None,
+                    screenshots_locais=etapa.get("screenshots_locais") or None,
                 )
-                yield Evento(ranking=ranking, historico_id=hist_id, duracao_segundos=duracao)
+                yield Evento(
+                    ranking=ranking,
+                    historico_id=hist_id,
+                    duracao_segundos=duracao,
+                    economizados_regras=etapa.get("economizados_regras"),
+                    economizados_saturado=etapa.get("economizados_saturado"),
+                )
             else:
                 yield Evento(**etapa)
-    except Exception as erro:  # a resposta já começou: o erro vai como a última linha
+    except Exception as erro:
+        _registrar_erro_seguro(erro)
         yield Evento(erro=mensagem_de_erro(erro))
 
 
@@ -250,6 +382,8 @@ def gravar_no_historico(
     versao_prompt: str | None = None,
     duracao_segundos: float | None = None,
     contatos_locais: dict[str, dict] | None = None,
+    persona: str | None = None,
+    screenshots_locais: dict[str, str] | None = None,
 ) -> str | None:
     """Grava a análise. Se o disco falhar, o ranking ainda chega à tela: só o histórico fica sem ela."""
     llm_usada = classificador == "llm"
@@ -262,6 +396,8 @@ def gravar_no_historico(
             versao_prompt=(versao_prompt or config.VERSAO_PROMPT) if llm_usada else None,
             duracao_segundos=duracao_segundos,
             contatos_locais=contatos_locais,
+            persona=persona if llm_usada else None,
+            screenshots_locais=screenshots_locais if llm_usada else None,
         )
     except OSError:
         return None
@@ -309,9 +445,10 @@ def regenerar_lead(id_analise: str, lead_id: str, pedido: ChavePedido) -> dict:
     chave = pedido.chave.strip()
     cliente = llm.cliente_com_chave(chave) if chave else None
     versao = analise.get("versao_prompt") or config.VERSAO_PROMPT
+    persona = analise.get("persona") or "sites_lp"
     try:
-        veredito = llm.classificar(lead, cliente, versao_prompt=versao, usar_cache=False).model_dump()
-    except TypeError:  # testes que simulam llm.classificar sem kwargs extras
+        veredito = llm.classificar(lead, cliente, versao_prompt=versao, usar_cache=False, persona=persona).model_dump()
+    except TypeError:
         veredito = llm.classificar(lead, cliente).model_dump()
     except Exception as erro:
         codigo = 400 if isinstance(erro, RuntimeError) or getattr(erro, "status_code", None) == 401 else 502
@@ -327,6 +464,9 @@ def _analise_existente(id_analise: str) -> dict:
         raise HTTPException(404, "Análise não encontrada no histórico.")
     if not analise.get("ranking"):
         raise HTTPException(400, "Esta análise não tem leads para reanalisar.")
+    limite = config.LIMITES_MODO.get("normal")
+    if limite is not None and len(analise["ranking"]) > limite:
+        raise HTTPException(400, f"O modo Normal aceita até {limite} leads por análise.")
     return analise
 
 
@@ -361,6 +501,16 @@ def reanalisar_no_modo_normal(
             versao_prompt=opcoes.versao_prompt,
             temperatura=opcoes.temperatura,
             usar_cache=opcoes.usar_cache,
+            contatos_locais=analise.get("contatos_locais"),
+            persona=opcoes.persona,
+            usar_prefiltro_regras=opcoes.usar_prefiltro_regras,
+            usar_short_circuit_saturado=opcoes.usar_short_circuit_saturado,
+            usar_html=opcoes.usar_html,
+            usar_pagespeed=opcoes.usar_pagespeed,
+            dispositivo_pagespeed=opcoes.dispositivo_pagespeed,
+            categorias_pagespeed=opcoes.categorias_pagespeed,
+            chave_pagespeed=opcoes.chave_pagespeed,
+            tamanho_lote=opcoes.tamanho_lote,
         ):
             if "ranking" in etapa:
                 duracao = round(time.monotonic() - inicio, 1)
@@ -372,11 +522,20 @@ def reanalisar_no_modo_normal(
                     versao_prompt=versao_efetiva,
                     duracao_segundos=duracao,
                     contatos_locais=analise.get("contatos_locais"),
+                    persona=opcoes.persona,
+                    screenshots_locais=etapa.get("screenshots_locais") or None,
                 )
-                yield Evento(ranking=ranking, historico_id=hist_id, duracao_segundos=duracao)
+                yield Evento(
+                    ranking=ranking,
+                    historico_id=hist_id,
+                    duracao_segundos=duracao,
+                    economizados_regras=etapa.get("economizados_regras"),
+                    economizados_saturado=etapa.get("economizados_saturado"),
+                )
             else:
                 yield Evento(**etapa)
     except Exception as erro:
+        _registrar_erro_seguro(erro)
         yield Evento(erro=mensagem_de_erro(erro))
 
 

@@ -1,7 +1,7 @@
 """Histórico das análises feitas pela tela: um arquivo JSON por análise, na pasta historico/.
 
-A pasta fica fora do Git: ela guarda o nome das empresas analisadas. Os contatos não entram,
-porque o ranking já sai de load.py sem eles. A chave da LLM nunca é gravada aqui.
+A pasta fica fora do Git: ela guarda o nome das empresas analisadas. Os contatos não entram
+no ranking (ficam separados em contatos_locais). A chave da LLM nunca é gravada aqui.
 """
 
 import json
@@ -25,6 +25,8 @@ def salvar(
     versao_prompt: str | None = None,
     duracao_segundos: float | None = None,
     contatos_locais: dict[str, dict] | None = None,
+    persona: str | None = None,
+    screenshots_locais: dict[str, str] | None = None,
 ) -> str:
     """Grava uma análise e devolve o id. O id nasce aqui: o nome enviado pelo usuário nunca vira caminho."""
     agora = datetime.now()
@@ -38,10 +40,14 @@ def salvar(
         "versao_prompt": versao_prompt,
         "ranking": ranking,
     }
+    if persona:
+        analise["persona"] = persona
     if duracao_segundos is not None:
         analise["duracao_segundos"] = round(duracao_segundos, 1)
     if contatos_locais is not None:
         analise["contatos_locais"] = contatos_locais
+    if screenshots_locais:
+        analise["screenshots_locais"] = screenshots_locais
     PASTA.mkdir(exist_ok=True)
     _gravar(PASTA / f"{id_analise}.json", analise)
     return id_analise
@@ -64,11 +70,7 @@ def _lead_da_analise(id_analise: str, lead_id: str) -> tuple[dict, dict] | None:
 
 
 def atualizar_status_lead(id_analise: str, lead_id: str, status: str) -> dict | None:
-    """Grava o status comercial de um lead. Devolve o lead, ou None se ele não existe.
-
-    Raises:
-        ValueError: o status não está em STATUS_COMERCIAIS.
-    """
+    """Grava o status comercial de um lead. Devolve o lead, ou None se ele não existe."""
     if status not in STATUS_COMERCIAIS:
         raise ValueError(f"Status inválido: {status}")
     achado = _lead_da_analise(id_analise, lead_id)
@@ -103,12 +105,12 @@ def abrir(id_analise: str) -> dict | None:
 def _ler(caminho: Path) -> dict | None:
     try:
         return json.loads(caminho.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):  # um arquivo estragado não derruba o dashboard
+    except (OSError, json.JSONDecodeError):
         return None
 
 
 def _todas() -> list[dict]:
-    """Todas as análises, da mais nova para a mais antiga. O id começa pela data, então a ordem do nome basta."""
+    """Todas as análises, da mais nova para a mais antiga."""
     caminhos = sorted((c for c in PASTA.glob("*.json") if FORMATO_ID.fullmatch(c.stem)), reverse=True)
     return [analise for analise in map(_ler, caminhos) if analise]
 
@@ -127,7 +129,10 @@ def _contar(leads) -> dict:
 def resumo(analise: dict) -> dict:
     leads = analise["ranking"]
     return {
-        **{campo: analise.get(campo) for campo in ("id", "data", "arquivo", "classificador", "modelo", "versao_prompt", "duracao_segundos")},
+        **{
+            campo: analise.get(campo)
+            for campo in ("id", "data", "arquivo", "classificador", "modelo", "versao_prompt", "persona", "duracao_segundos")
+        },
         "leads": len(leads),
         "nota_media": _media(leads),
         **_contar(leads),
@@ -139,14 +144,10 @@ def listar() -> list[dict]:
 
 
 def painel() -> dict:
-    """Os números do dashboard, somados sobre todo o histórico.
-
-    Uma empresa que aparece em vários arquivos conta uma vez (o lead_id é um hash estável),
-    com o veredito da análise mais recente.
-    """
+    """Os números do dashboard, somados sobre todo o histórico."""
     analises = _todas()
     empresas = {}
-    for analise in reversed(analises):  # da mais antiga para a mais nova: a mais nova sobrescreve
+    for analise in reversed(analises):
         empresas.update((lead["lead_id"], lead) for lead in analise["ranking"])
     unicas = list(empresas.values())
     return {

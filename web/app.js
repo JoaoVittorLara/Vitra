@@ -3,7 +3,14 @@
 
 const $ = (seletor) => document.querySelector(seletor);
 const SVG_NS = "http://www.w3.org/2000/svg";
-const ICONES_URL = "assets/icones.svg?v=0.9.8";
+const ICONES_URL = "assets/icones.svg?v=0.9.9";
+
+const PERSONAS_PADRAO = [
+  { id: "sites_lp", nome: "Sites e Landing Pages", resumo: "Criação ou modernização de sites e páginas de conversão." },
+  { id: "whatsapp_automacao", nome: "Automação de WhatsApp", resumo: "Chatbots, atendimento rápido e fluxos no WhatsApp." },
+  { id: "trafego_seo", nome: "Tráfego Pago e SEO Local", resumo: "Anúncios (Meta/Google Ads), Pixel e SEO no Google." },
+  { id: "sistemas", nome: "Sistemas e Agendamento", resumo: "Agendamento online, reservas e sistemas sob medida." },
+];
 
 const MODOS_PADRAO = [
   {
@@ -11,27 +18,30 @@ const MODOS_PADRAO = [
     classificador: "regras",
     nome: "Rápido",
     selo: "Offline · grátis",
-    resumo: "Só informa sobre a empresa, com regras em código. Sem chave e sem custo.",
+    resumo: "Regras + benchmarking local e detector de redes em memória. Sem chave e sem custo.",
     disponivel: true,
     exige_chave: false,
+    limite_leads: null,
   },
   {
     id: "normal",
     classificador: "llm",
     nome: "Normal",
-    selo: "IA",
-    resumo: "Diagnóstico da empresa com IA (+ PageSpeed em breve): motivo, lacunas e abordagem.",
+    selo: "IA + Web",
+    resumo: "Raio-X HTML, PageSpeed opcional, pré-filtro de economia e IA em lotes (até 300 leads).",
     disponivel: true,
     exige_chave: true,
+    limite_leads: 300,
   },
   {
     id: "profundo",
     classificador: null,
     nome: "Profundo",
     selo: "Em breve",
-    resumo: "Análise comercial aprofundada. Será definida na próxima etapa.",
+    resumo: "Top 60 leads com DNS, 3 variações de abordagem e mini-auditoria exportável (v1.0.0).",
     disponivel: false,
     exige_chave: true,
+    limite_leads: 60,
   },
 ];
 
@@ -47,7 +57,19 @@ const estado = {
   modo: "normal", // "normal" | "rapido"
   etapaWizard: 1, // 1 | 2 | 3 | 4
   avancadoAberto: false,
-  opcoes: { versao_prompt: "v4", temperatura: 0, usar_cache: true },
+  opcoes: {
+    versao_prompt: "v5",
+    temperatura: 0,
+    usar_cache: true,
+    persona: "sites_lp",
+    usar_prefiltro_regras: true,
+    usar_short_circuit_saturado: true,
+    usar_html: true,
+    usar_pagespeed: false,
+    dispositivo_pagespeed: "mobile",
+    categorias_pagespeed: ["performance", "seo"],
+    tamanho_lote: 5,
+  },
   arquivo: null,
   nomeArquivo: "",
   inspecao: null,
@@ -60,6 +82,9 @@ const estado = {
   feitos: 0,
   totalClassificando: 0,
   doCache: 0,
+  economizadosRegras: 0,
+  economizadosSaturado: 0,
+  faseAtual: "",
   ultimoEvento: 0,
   ultimosLive: [],
   parcial: { p1: 0, p2: 0, p3: 0, desc: 0 },
@@ -80,7 +105,7 @@ const estado = {
   filtrosAberto: false,
   selId: null,
   detFechado: false,
-  detSecoes: { lacunas: false, comparacao: false, dados: false },
+  detSecoes: { tecnico: true, lacunas: false, comparacao: false, dados: false },
   // Histórico e dashboard
   painel: null,
   historico: [],
@@ -142,9 +167,36 @@ const urlSegura = (url) => {
 };
 const rotuloUrl = (url) => url.replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "");
 const modosDisponiveis = () => (Array.isArray(estado.info?.modos) && estado.info.modos.length ? estado.info.modos : MODOS_PADRAO);
+const personasDisponiveis = () => (Array.isArray(estado.info?.personas) && estado.info.personas.length ? estado.info.personas : PERSONAS_PADRAO);
+const nomeDaPersona = (id) => personasDisponiveis().find((p) => p.id === id)?.nome || "Sites e Landing Pages";
 const classificadorDoModo = (modo = estado.modo) => (modo === "rapido" ? "regras" : "llm");
 const nomeDoModo = (modo = estado.modo) => modosDisponiveis().find((m) => m.id === modo)?.nome || (modo === "rapido" ? "Rápido" : "Normal");
 const chaveDigitada = () => ($("#chave")?.value || $("#chave-nova")?.value || "").trim();
+const chavePagespeedDigitada = () => ($("#adv-ps-chave")?.value || "").trim();
+
+function estimarCota(leadsTotal, modo = estado.modo) {
+  if (modo === "rapido" || !leadsTotal) return { reqs: 0, tokens: 0, texto: "0 tokens (offline)", alerta: null, bloqueado: false };
+  const limiteNormal = estado.info?.limites_modo?.normal ?? 300;
+  const bloqueado = limiteNormal != null && leadsTotal > limiteNormal;
+  const op = estado.opcoes;
+  const fatorPre = op.usar_prefiltro_regras ? 0.78 : 1.0;
+  const leadsParaIa = Math.max(1, Math.round(leadsTotal * fatorPre));
+  const lote = op.versao_prompt === "v5" ? Math.max(1, op.tamanho_lote || 5) : 1;
+  const reqs = Math.ceil(leadsParaIa / lote);
+  const tokensPorLead = estado.info?.tokens_medios_por_lead?.[op.versao_prompt] || (op.versao_prompt === "v5" ? 310 : 780);
+  const tokens = leadsParaIa * tokensPorLead;
+  const tokensTxt = tokens >= 1000 ? `${(tokens / 1000).toFixed(1).replace(".", ",")}k` : numero(tokens);
+  const texto = `~${numero(reqs)} req · ~${tokensTxt} tok`;
+  let alerta = null;
+  if (bloqueado) {
+    alerta = `Este CSV tem ${numero(leadsTotal)} leads e passa do limite de ${numero(limiteNormal)} leads do modo Normal. Divida o arquivo ou selecione o modo Rápido (1.000+ leads offline).`;
+  } else if (reqs > (estado.info?.pedidos_por_dia || 1000) * 0.8) {
+    alerta = `Estimativa próxima ao limite diário gratuito (${numero(estado.info?.pedidos_por_dia || 1000)} pedidos/dia). Mantenha o pré-filtro e o prompt v5 (lote) ativados.`;
+  } else if (op.usar_pagespeed && (estado.inspecao?.com_site || 0) > 40) {
+    alerta = `PageSpeed Insights está ativado para ${numero(estado.inspecao.com_site)} sites: cada site leva alguns segundos na primeira consulta (depois fica em cache por 10 dias).`;
+  }
+  return { reqs, tokens, texto, alerta, bloqueado };
+}
 
 function sincronizarInputsChave(valor, origem) {
   for (const id of ["#chave", "#chave-nova"]) {
@@ -209,8 +261,13 @@ const movimentoReduzido = window.matchMedia("(prefers-reduced-motion: reduce)");
 function estimativaCurta(linhas, modo = estado.modo) {
   if (modo === "rapido") return "~2 s";
   if (!linhas) return "—";
-  if (linhas <= 15) return "< 2 min";
-  const min = Math.max(1, Math.round((linhas * 8.2) / 60));
+  const fatorLote = estado.opcoes.versao_prompt === "v5" ? 0.35 : 1.0;
+  const fatorPre = estado.opcoes.usar_prefiltro_regras ? 0.78 : 1.0;
+  const segIa = linhas * 8.2 * fatorLote * fatorPre;
+  const segPs = estado.opcoes.usar_pagespeed ? (estado.inspecao?.com_site || Math.round(linhas * 0.4)) * 3.5 : 0;
+  const totalSeg = segIa + segPs;
+  if (totalSeg < 60) return "< 1 min";
+  const min = Math.max(1, Math.round(totalSeg / 60));
   return `~${min} min`;
 }
 
@@ -502,7 +559,7 @@ async function desenharPainel() {
   $("#modos").replaceChildren(
     barra("Normal", painel.llm, painel.arquivos, "llm"),
     barra("Rápido", painel.regras, painel.arquivos, "regras"),
-    el("p", { class: "nota", text: `Normal usa IA (+ PageSpeed em breve). Rápido só aplica regras em código. ${plural(painel.do_cache, "lead veio", "leads vieram")} do cache.` }),
+    el("p", { class: "nota", text: `Normal usa IA em lotes com Raio-X HTML e PageSpeed opcional. Rápido aplica regras, benchmarking local e detector de redes offline. ${plural(painel.do_cache, "lead veio", "leads vieram")} do cache.` }),
   );
   desenharLinhasHistorico($("#ultimas"), painel.ultimas);
   desenharBannerComparar($("#dash-comparar"), lista);
@@ -1456,6 +1513,14 @@ function desenharDetalhe(animarTroca = true) {
     );
   };
 
+  const sinaisC1 = [];
+  if (lead.is_rede) sinaisC1.push(el("span", { class: "badge b-rede", text: `Rede/Franquia (${numero(lead.unidades_no_csv || 2)} unid.)` }));
+  if (lead.benchmark_fato) sinaisC1.push(el("span", { class: "badge b-bench", text: lead.benchmark_fato }));
+  if (lead.email_gratuito_com_site) sinaisC1.push(el("span", { class: "badge b-rede", text: "E-mail gratuito c/ site" }));
+  if (lead.origem_veredito === "regras_prefiltro") sinaisC1.push(el("span", { class: "badge b-econ", text: "Filtrado por regras · 0 tokens" }));
+  if (lead.origem_veredito === "short_circuit_saturado") sinaisC1.push(el("span", { class: "badge b-econ", text: "Site maduro · 0 tokens" }));
+  if (!llm && lead.score_rapido != null) sinaisC1.push(el("span", { class: "badge b-bench", text: `Score ${lead.score_rapido}/100` }));
+
   const partes = [
     el("div", { class: "det-topo-bar" }, btnFechar, el("div", { class: "det-nav-dir" }, el("span", { text: idx >= 0 ? `${idx + 1} de ${lista.length}` : "" }), btnAnt, btnProx)),
     el(
@@ -1470,6 +1535,7 @@ function desenharDetalhe(animarTroca = true) {
         lead.bom_lead ? el("span", { class: "badge b-sim" }, iconeSvg("i-check"), "Bom lead") : el("span", { class: "badge b-nao", text: "Descartar" }),
         llm && lead.bom_lead && lead.tipo_oferta ? el("span", { class: "badge b-oferta", text: OFERTA_META[lead.tipo_oferta] || lead.tipo_oferta }) : null,
       ),
+      sinaisC1.length ? el("div", { class: "det-sinais-c1" }, ...sinaisC1) : null,
     ),
     el("div", { class: "det-acoes" }, el("div", { class: "det-acoes-row" }, btnWa, btnCopiar), el("div", { class: "det-acoes-row duplo" }, btnContatado, btnDescartar)),
     cardContatos,
@@ -1496,6 +1562,49 @@ function desenharDetalhe(animarTroca = true) {
         el("p", { class: "motivo-texto", text: lead.motivo }),
       ),
     );
+    if (lead.tecnico && Object.keys(lead.tecnico).length) {
+      const t = lead.tecnico;
+      const classePs = (v) => (v == null ? "" : v >= 85 ? "bom" : v >= 50 ? "medio" : "baixo");
+      const psItens = [
+        ["Desempenho", t.ps_performance],
+        ["SEO técnico", t.ps_seo],
+        ["Acessibilidade", t.ps_accessibility],
+        ["Boas práticas", t.ps_best_practices],
+      ].filter(([, v]) => v != null);
+      const blocoPs = psItens.length
+        ? el(
+            "div",
+            { class: "ps-grid" },
+            ...psItens.map(([rot, val]) =>
+              el("div", { class: "ps-card" }, el("span", { text: rot }), el("strong", { class: classePs(val), text: `${val}/100` })),
+            ),
+          )
+        : null;
+      const rastreadores = [
+        t.tem_meta_pixel && "Meta Pixel",
+        t.tem_gtm && "GTM",
+        t.tem_google_ads && "Google Ads",
+        t.tem_ga4 && "GA4",
+      ].filter(Boolean);
+      const convTxt = { 1: "1 · Formulário / estático", 2: "2 · WhatsApp direto", 3: "3 · Agendamento / checkout" }[t.nivel_conversao] || "—";
+      const linhasTec = [];
+      const addTec = (k, v) => {
+        if (v !== undefined && v !== null && v !== "") linhasTec.push(el("dt", { text: k }), el("dd", { text: String(v) }));
+      };
+      addTec("CMS / Plataforma", t.cms || "Não identificado");
+      if (t.ssl_ok !== undefined) addTec("Certificado SSL", t.ssl_ok ? "Ativo" : "Ausente");
+      if (t.tem_meta_pixel !== undefined) addTec("Rastreamento", rastreadores.length ? rastreadores.join(", ") : "Nenhum detectado");
+      if (t.chatbot) addTec("Chatbot", t.chatbot);
+      if (t.seo_local_ok !== undefined) addTec("SEO local (título/H1)", t.seo_local_ok ? "Cidade/bairro presente" : "Ausente");
+      if (t.ano_copyright != null) addTec("Copyright", `${t.ano_copyright}${t.site_desatualizado ? " (desatualizado)" : ""}`);
+      if (t.tem_lgpd !== undefined) addTec("LGPD / Privacidade", t.tem_lgpd ? "Detectado" : "Ausente");
+      if (t.tem_prova_social !== undefined) addTec("Prova social", t.tem_prova_social ? "Detectada" : "Ausente");
+      if (t.nivel_conversao != null) addTec("Fluxo de conversão", convTxt);
+      if (t.lcp_s != null) addTec("LCP (carregamento)", `${String(t.lcp_s).replace(".", ",")} s`);
+      if (t.cls != null) addTec("CLS (estabilidade)", String(t.cls).replace(".", ","));
+      const metaTagTec = t.ps_performance != null ? { texto: `PS ${t.ps_performance}` } : t.cms ? { texto: t.cms } : { texto: "HTML" };
+      partes.push(secaoAcc("tecnico", "Raio-X Técnico & PageSpeed", metaTagTec, blocoPs, el("dl", {}, ...linhasTec)));
+    }
     if (Array.isArray(lead.lacunas) && lead.lacunas.length) {
       partes.push(secaoAcc("lacunas", "Pontos de atenção", { texto: numero(lead.lacunas.length) }, el("ul", { class: "lacunas" }, ...lead.lacunas.map((p) => el("li", { text: p })))));
     }
@@ -1677,13 +1786,14 @@ $("#btn-detalhes-analise")?.addEventListener("click", () => {
       "dl",
       {},
       ...linha("Arquivo", estado.nomeArquivo || "—"),
-      ...linha("Modo", llm ? "Normal (IA)" : "Rápido (Regras)"),
+      ...linha("Modo", llm ? "Normal (IA + Web)" : "Rápido (Regras + Camada 1)"),
       ...linha("Modelo", llm ? a.modelo || estado.info?.modelo || "—" : "regras em código"),
       ...linha("Prompt", llm ? a.versao_prompt || "v4" : "—"),
+      ...(llm && a.persona ? linha("Persona", nomeDaPersona(a.persona)) : []),
       ...linha("Data", dataCurta(a.data) || "—"),
       ...linha("Duração", formatarDuracao(a.duracao_segundos)),
     ),
-    el("div", { class: "aviso info" }, el("b", { text: "AVISO" }), "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises por IA podem cometer erros. O Vitra não abre sites, não lê comentários do Google Maps, não verifica franquias e não entra em contato com nenhum lead."),
+    el("div", { class: "aviso info" }, el("b", { text: "AVISO" }), "Use o Vitra como ferramenta auxiliar para apoiar o contato com clientes. Análises por IA podem cometer erros e não substituem a revisão comercial. O Vitra não lê comentários do Google Maps e não entra em contato com nenhum lead."),
   );
   abrirModal("modal-detalhes");
 });
@@ -1912,18 +2022,41 @@ function desenharModosWizard() {
   );
 }
 
+function desenharPersonasWizard() {
+  const bloco = $("#persona-bloco");
+  const grid = $("#wiz-personas");
+  if (!bloco || !grid) return;
+  const llm = classificadorDoModo() === "llm";
+  bloco.hidden = !llm;
+  if (!llm) return;
+  const lista = personasDisponiveis();
+  grid.replaceChildren(
+    ...lista.map((p) => {
+      const ativo = p.id === estado.opcoes.persona;
+      return el(
+        "button",
+        { type: "button", class: `persona-btn${ativo ? " ativo" : ""}`, role: "radio", "aria-checked": String(ativo), "data-persona": p.id },
+        el("b", { text: p.nome }),
+        el("small", { text: p.resumo }),
+      );
+    }),
+  );
+}
+
 function desenharEtapa2() {
   const info = estado.info || {};
   const insp = estado.inspecao;
   if (!insp) return;
   const llm = classificadorDoModo() === "llm";
   const temChave = Boolean(chaveDigitada()) || Boolean(info.chave_no_env);
+  const cota = estimarCota(insp.leads_validos, estado.modo);
 
   $("#etapa2-sub").textContent = `Escolha como classificar as ${plural(insp.leads_validos, "empresa", "empresas")} e confira o que será enviado à IA`;
   $("#arq-nome").textContent = estado.nomeArquivo;
   $("#arq-conta").textContent = `${plural(insp.total_linhas, "linha", "linhas")} · ${plural(insp.colunas.length, "coluna", "colunas")} · UTF-8 · ${formatarBytes(insp.tamanho_bytes || 0)}`;
 
   desenharModosWizard();
+  desenharPersonasWizard();
 
   const faixa = $("#chave-faixa");
   const txt = $("#chave-faixa-txt");
@@ -1949,8 +2082,30 @@ function desenharEtapa2() {
 
   $("#btn-avancado").setAttribute("aria-expanded", String(estado.avancadoAberto));
   $("#painel-avancado").hidden = !estado.avancadoAberto;
-  $("#avancado-resumo").textContent = `Avançado · prompt ${estado.opcoes.versao_prompt} · temperatura ${estado.opcoes.temperatura} · cache ${estado.opcoes.usar_cache ? "ligado" : "desligado"}`;
-  $("#adv-ps-info").textContent = `Só leads com site próprio (${numero(insp.sem_site)} ficam de fora).`;
+  const tagsAdv = [
+    `prompt ${estado.opcoes.versao_prompt}`,
+    estado.opcoes.usar_prefiltro_regras ? "pré-filtro" : null,
+    estado.opcoes.usar_html ? "HTML" : null,
+    estado.opcoes.usar_pagespeed ? "PageSpeed" : null,
+    `cache ${estado.opcoes.usar_cache ? "on" : "off"}`,
+  ].filter(Boolean);
+  $("#avancado-resumo").textContent = `Avançado · ${tagsAdv.join(" · ")}`;
+  $("#adv-ps-info").textContent = `Só leads com site próprio (${numero(insp.com_site)} com site · ${numero(insp.sem_site)} de fora).`;
+  const psChaveInput = $("#adv-ps-chave");
+  if (psChaveInput) {
+    psChaveInput.placeholder = info.chave_pagespeed_no_env
+      ? "Chave PAGESPEED_API_KEY detectada no .env (opcional sobrescrever)"
+      : "Opcional: cole uma chave Google PageSpeed para cota maior";
+  }
+
+  const avisoCota = $("#aviso-cota-limite");
+  if (avisoCota) {
+    avisoCota.hidden = !cota.alerta;
+    if (cota.alerta) {
+      avisoCota.className = `aviso ${cota.bloqueado ? "atencao" : "cuidado"}`;
+      avisoCota.replaceChildren(el("b", { text: cota.bloqueado ? "LIMITE DO MODO NORMAL" : "ESTIMATIVA DE COTA" }), " ", cota.alerta);
+    }
+  }
 
   const avisoSemChave = $("#aviso-sem-chave");
   avisoSemChave.hidden = !llm || temChave;
@@ -1962,12 +2117,12 @@ function desenharEtapa2() {
   }
 
   $("#res-leads").textContent = numero(insp.leads_validos);
-  $("#res-campos").textContent = llm ? numero((info.campos_para_llm || []).length) : "Regras";
+  $("#res-cota").textContent = cota.texto;
   $("#res-custo").textContent = llm ? "Grátis" : "R$ 0";
   $("#res-tempo").textContent = estimativaCurta(insp.leads_validos, estado.modo);
 
   const btn = $("#classificar");
-  btn.disabled = estado.ocupado || (llm && !temChave);
+  btn.disabled = estado.ocupado || (llm && (!temChave || cota.bloqueado));
   $("#classificar-txt").textContent = `Classificar ${plural(insp.leads_validos, "lead", "leads")}`;
 
   // Coluna direita: O que a IA recebe + avisos nos dados
@@ -1995,10 +2150,20 @@ function desenharEtapa2() {
 function desenharEtapa3() {
   const total = Math.max(1, estado.totalClassificando || 1);
   const pct = porcento(estado.feitos, total);
-  const novos = Math.max(0, estado.feitos - estado.doCache);
+  const econ = (estado.economizadosRegras || 0) + (estado.economizadosSaturado || 0);
+  const novos = Math.max(0, estado.feitos - estado.doCache - econ);
   const decorridoMin = (Date.now() - estado.inicioClassificacao) / 60000;
   const vel = decorridoMin > 0.05 && estado.feitos > 0 ? Math.max(1, Math.round(estado.feitos / decorridoMin)) : null;
   const faltam = vel && estado.feitos < total ? Math.max(1, Math.ceil((total - estado.feitos) / vel)) : null;
+
+  const textosFase = {
+    prefiltro: "Aplicando pré-filtro pelas 5 regras (0 tokens gastos)…",
+    saturado: "Pulando leads com site já maduro (0 tokens gastos)…",
+    classificando_lote: "Analisando sites e classificando em lotes otimizados…",
+    classificando: "Classificando leads na IA…",
+  };
+  const faseEl = $("#prog-fase");
+  if (faseEl) faseEl.textContent = textosFase[estado.faseAtual] || "Leads já classificados ficam no cache se você pausar ou cancelar";
 
   $("#prog-feitos").textContent = numero(estado.feitos);
   $("#prog-total-txt").textContent = `de ${plural(total, "lead", "leads")}`;
@@ -2006,6 +2171,7 @@ function desenharEtapa3() {
   $("#prog").max = total;
   $("#prog").value = estado.feitos;
   $("#prog-cache").textContent = numero(estado.doCache);
+  if ($("#prog-econ")) $("#prog-econ").textContent = numero(econ);
   $("#prog-novos").textContent = numero(novos);
   $("#prog-vel").textContent = vel ? `~${vel} leads/min` : "calculando…";
   $("#prog-faltam").textContent = faltam ? `~${faltam} min` : estado.feitos >= total ? "pronto" : "—";
@@ -2132,6 +2298,9 @@ function tratarEventoStream(evento, motor, versaoUsada, arquivoNome) {
   estado.feitos = evento.feitos;
   estado.totalClassificando = evento.total;
   if (evento.do_cache) estado.doCache += 1;
+  if (evento.economizados_regras != null) estado.economizadosRegras = evento.economizados_regras;
+  if (evento.economizados_saturado != null) estado.economizadosSaturado = evento.economizados_saturado;
+  if (evento.fase) estado.faseAtual = evento.fase;
   if (evento.lead_atual) {
     estado.ultimosLive.unshift(evento.lead_atual);
     if (!evento.lead_atual.bom_lead) estado.parcial.desc += 1;
@@ -2149,6 +2318,9 @@ async function executarStreamClassificacao(url, corpo, motor, versaoUsada, arqui
   estado.feitos = 0;
   estado.totalClassificando = totalPrevisto;
   estado.doCache = 0;
+  estado.economizadosRegras = 0;
+  estado.economizadosSaturado = 0;
+  estado.faseAtual = "";
   estado.ultimosLive = [];
   estado.parcial = { p1: 0, p2: 0, p3: 0, desc: 0 };
   estado.inicioClassificacao = Date.now();
@@ -2206,6 +2378,23 @@ async function executarStreamClassificacao(url, corpo, motor, versaoUsada, arqui
   }
 }
 
+function anexarOpcoesNoForm(corpo) {
+  const op = estado.opcoes;
+  corpo.append("versao_prompt", op.versao_prompt);
+  corpo.append("temperatura", String(op.temperatura));
+  corpo.append("usar_cache", String(op.usar_cache));
+  corpo.append("persona", op.persona);
+  corpo.append("usar_prefiltro_regras", String(op.usar_prefiltro_regras));
+  corpo.append("usar_short_circuit_saturado", String(op.usar_short_circuit_saturado));
+  corpo.append("usar_html", String(op.usar_html));
+  corpo.append("usar_pagespeed", String(op.usar_pagespeed));
+  corpo.append("dispositivo_pagespeed", op.dispositivo_pagespeed);
+  corpo.append("categorias_pagespeed", op.categorias_pagespeed.join(","));
+  corpo.append("tamanho_lote", String(op.tamanho_lote));
+  const chavePs = chavePagespeedDigitada();
+  if (op.usar_pagespeed && chavePs) corpo.append("chave_pagespeed", chavePs);
+}
+
 async function classificar() {
   if (estado.ocupado) return;
   if (estado.reanaliseId) return iniciarReanaliseNormal(estado.reanaliseId);
@@ -2214,9 +2403,7 @@ async function classificar() {
   const corpo = new FormData();
   corpo.append("arquivo", estado.arquivo, estado.nomeArquivo);
   corpo.append("classificador", Array.isArray(estado.info?.modos) && estado.info.modos.length ? estado.modo : motor);
-  corpo.append("versao_prompt", estado.opcoes.versao_prompt);
-  corpo.append("temperatura", String(estado.opcoes.temperatura));
-  corpo.append("usar_cache", String(estado.opcoes.usar_cache));
+  anexarOpcoesNoForm(corpo);
   const chave = chaveDigitada();
   if (motor === "llm" && chave) corpo.append("chave", chave);
   await executarStreamClassificacao("/classificar", corpo, motor, estado.opcoes.versao_prompt, estado.nomeArquivo, estado.inspecao?.leads_validos || 1);
@@ -2231,9 +2418,7 @@ async function iniciarReanaliseNormal(idOverride = null) {
   const total = estado.ranking?.length || 1;
   irPara("nova");
   const corpo = new FormData();
-  corpo.append("versao_prompt", estado.opcoes.versao_prompt);
-  corpo.append("temperatura", String(estado.opcoes.temperatura));
-  corpo.append("usar_cache", String(estado.opcoes.usar_cache));
+  anexarOpcoesNoForm(corpo);
   const chave = chaveDigitada();
   if (chave) corpo.append("chave", chave);
   await executarStreamClassificacao(`/api/historico/${encodeURIComponent(id)}/reanalisar-normal`, corpo, "llm", estado.opcoes.versao_prompt, nome, total);
@@ -2301,6 +2486,13 @@ $("#wiz-modos")?.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-modo]");
   if (btn && !btn.disabled) definirModo(btn.dataset.modo);
 });
+$("#wiz-personas")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-persona]");
+  if (!btn) return;
+  estado.opcoes.persona = btn.dataset.persona;
+  desenharEtapa2();
+  anunciar(`Persona ${nomeDaPersona(estado.opcoes.persona)} selecionada.`);
+});
 
 $("#btn-alterar-chave")?.addEventListener("click", () => {
   const box = $("#chave-inline-box");
@@ -2332,6 +2524,40 @@ $("#adv-cache")?.addEventListener("change", (e) => {
   estado.opcoes.usar_cache = e.target.checked;
   desenharEtapa2();
 });
+$("#adv-prefiltro")?.addEventListener("change", (e) => {
+  estado.opcoes.usar_prefiltro_regras = e.target.checked;
+  desenharEtapa2();
+});
+$("#adv-saturado")?.addEventListener("change", (e) => {
+  estado.opcoes.usar_short_circuit_saturado = e.target.checked;
+  desenharEtapa2();
+});
+$("#adv-html")?.addEventListener("change", (e) => {
+  estado.opcoes.usar_html = e.target.checked;
+  desenharEtapa2();
+});
+$("#adv-pagespeed")?.addEventListener("change", (e) => {
+  estado.opcoes.usar_pagespeed = e.target.checked;
+  desenharEtapa2();
+});
+$("#adv-ps-disp")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-disp]");
+  if (!btn) return;
+  estado.opcoes.dispositivo_pagespeed = btn.dataset.disp;
+  preencherControlesAvancado();
+  desenharEtapa2();
+});
+$("#adv-ps-cats")?.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-cat]");
+  if (!btn) return;
+  const cat = btn.dataset.cat;
+  const atual = new Set(estado.opcoes.categorias_pagespeed);
+  if (atual.has(cat) && atual.size > 1) atual.delete(cat);
+  else atual.add(cat);
+  estado.opcoes.categorias_pagespeed = [...atual];
+  preencherControlesAvancado();
+  desenharEtapa2();
+});
 $("#btn-limpar-cache")?.addEventListener("click", async () => {
   if (!estado.arquivo) return;
   const msg = $("#adv-cache-msg");
@@ -2339,6 +2565,7 @@ $("#btn-limpar-cache")?.addEventListener("click", async () => {
   corpo.append("arquivo", estado.arquivo, estado.nomeArquivo);
   corpo.append("versao_prompt", estado.opcoes.versao_prompt);
   corpo.append("temperatura", String(estado.opcoes.temperatura));
+  corpo.append("persona", estado.opcoes.persona);
   try {
     const res = await buscarJson("/api/cache/limpar", { method: "POST", body: corpo });
     msg.textContent = res.removidos ? `${plural(res.removidos, "entrada removida", "entradas removidas")} do cache.` : "Nenhum lead deste arquivo estava no cache.";
@@ -2349,7 +2576,20 @@ $("#btn-limpar-cache")?.addEventListener("click", async () => {
   }
 });
 $("#btn-restaurar-avancado")?.addEventListener("click", () => {
-  estado.opcoes = { versao_prompt: estado.info?.versao_prompt || "v4", temperatura: 0, usar_cache: true };
+  estado.opcoes = {
+    versao_prompt: (estado.info?.prompts_disponiveis || []).includes("v5") ? "v5" : estado.info?.versao_prompt || "v4",
+    temperatura: 0,
+    usar_cache: true,
+    persona: "sites_lp",
+    usar_prefiltro_regras: true,
+    usar_short_circuit_saturado: true,
+    usar_html: true,
+    usar_pagespeed: false,
+    dispositivo_pagespeed: "mobile",
+    categorias_pagespeed: ["performance", "seo"],
+    tamanho_lote: 5,
+  };
+  if ($("#adv-ps-chave")) $("#adv-ps-chave").value = "";
   preencherControlesAvancado();
   $("#adv-cache-msg").hidden = true;
   desenharEtapa2();
@@ -2451,13 +2691,28 @@ function desenharConfig() {
 function preencherControlesAvancado() {
   const info = estado.info || {};
   $("#adv-modelo").replaceChildren(el("option", { value: info.modelo || "", text: info.modelo || "openai/gpt-oss-120b" }));
-  const prompts = info.prompts_disponiveis || ["v4", "v3", "v2"];
+  const prompts = info.prompts_disponiveis || ["v5", "v4", "v3", "v2"];
+  const rotuloPrompt = (p) => (p === "v5" ? "v5 · lote otimizado" : p === (info.versao_prompt || "v4") ? `${p} · unitário` : p);
   $("#adv-prompt").replaceChildren(
-    ...prompts.map((p) => el("option", { value: p, text: p === (info.versao_prompt || "v4") ? `${p} · atual` : p, selected: p === estado.opcoes.versao_prompt })),
+    ...prompts.map((p) => el("option", { value: p, text: rotuloPrompt(p), selected: p === estado.opcoes.versao_prompt })),
   );
   $("#adv-temp").value = String(estado.opcoes.temperatura);
   $("#adv-temp-val").textContent = String(estado.opcoes.temperatura);
   $("#adv-cache").checked = estado.opcoes.usar_cache;
+  if ($("#adv-prefiltro")) $("#adv-prefiltro").checked = estado.opcoes.usar_prefiltro_regras;
+  if ($("#adv-saturado")) $("#adv-saturado").checked = estado.opcoes.usar_short_circuit_saturado;
+  if ($("#adv-html")) $("#adv-html").checked = estado.opcoes.usar_html;
+  if ($("#adv-pagespeed")) $("#adv-pagespeed").checked = estado.opcoes.usar_pagespeed;
+  document.querySelectorAll("#adv-ps-disp [data-disp]").forEach((b) => {
+    const ativo = b.dataset.disp === estado.opcoes.dispositivo_pagespeed;
+    b.classList.toggle("ativo", ativo);
+    b.setAttribute("aria-pressed", String(ativo));
+  });
+  document.querySelectorAll("#adv-ps-cats [data-cat]").forEach((b) => {
+    const ativo = estado.opcoes.categorias_pagespeed.includes(b.dataset.cat);
+    b.classList.toggle("ativo", ativo);
+    b.setAttribute("aria-pressed", String(ativo));
+  });
 }
 
 $("#modo-cards")?.addEventListener("click", (e) => {
@@ -2530,7 +2785,8 @@ iniciarDivisorRanking();
 (async () => {
   try {
     estado.info = await buscarJson("/api/info");
-    estado.opcoes.versao_prompt = estado.info.versao_prompt || "v4";
+    const disponiveis = estado.info.prompts_disponiveis || [];
+    estado.opcoes.versao_prompt = disponiveis.includes("v5") ? "v5" : estado.info.versao_prompt || "v4";
   } catch {
     mostrarTela("nova");
     mostrarErroNova("Não consegui falar com o servidor. Abra a tela pelo arquivo iniciar.bat.", 1);

@@ -1,0 +1,34 @@
+{bloco_persona}
+
+Você recebe um lote de 1 a 8 fichas compactas de empresas (#1, #2, ...) sem dados de contato nem nome da empresa.
+
+Aplique as 5 regras do especialista nesta ordem para cada ficha e pare na primeira que servir:
+1. Nota abaixo de 4,0 ou sem nota: bom = false.
+2. Tem rede social (Instagram, Facebook, LinkedIn ou site que é só rede social): bom = true.
+3. Tem site próprio e outros canais: bom = true (não descarte só por ter site; aponte melhorias reais dos sinais técnicos quando presentes).
+4. Só WhatsApp: bom = true (prioridade 3).
+5. Só telefone fixo sem canais digitais: bom = false.
+
+Prioridade (prio):
+- 1: bom = true e 3 ou mais canais ativos (ou forte oportunidade técnica com nota >= 4,5).
+- 2: bom = true, não é só WhatsApp, e 1 a 2 canais ativos.
+- 3: bom = true com apenas WhatsApp, ou bom = false.
+
+Oferta (oferta):
+- "descartar": quando bom = false.
+- "site_novo": quando bom = true e não tem site próprio.
+- "melhoria_site": quando bom = true e tem site próprio.
+
+Responda estritamente em JSON com {"resultados": [...]}. Devolva exatamente 1 objeto para cada #id recebido, mantendo o mesmo número inteiro em "id":
+- "id": número inteiro da ficha (#1 -> 1).
+- "bom": true ou false.
+- "prio": 1, 2 ou 3.
+- "oferta": "site_novo", "melhoria_site" ou "descartar".
+- "motivo": 2 frases curtas e diretas em português (máx. 35 palavras). Cite nota com vírgula, avaliações e o sinal técnico ou de presença mais relevante.
+- "lacunas": lista de 2 a 3 pontos curtos (até 10 palavras cada) baseados estritamente na ficha (1 a 2 pontos se descartado).
+- "msg": se bom = true, 1 frase curta e natural de abertura comercial (máx. 28 palavras) adaptada ao nicho e ao foco do vendedor. Se bom = false, "".
+
+Regras de escrita:
+- Nunca invente fatos fora da ficha nem prometa dados que não apareceram.
+- Nunca cite número de regra nem nomes internos de campos.
+- Se a ficha indicar "Rede/Franquia", considere no motivo que a decisão pode ser centralizada na matriz.
