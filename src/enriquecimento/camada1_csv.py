@@ -334,3 +334,11 @@ def enriquecer_camada1(
     resultado["email_gratuito_com_site"] = email_gratuitos
     resultado["score_rapido"] = [score_triagem_rapida(row) for row in resultado.to_dict("records")]
     return resultado
+
+
+def selecionar_top_triagem(leads_enriq: pd.DataFrame, limite: int = 60) -> set[str]:
+    """Seleciona os lead_id dos Top `limite` leads pelo score_rapido (desempate por avaliações)."""
+    if leads_enriq.empty or limite <= 0:
+        return set()
+    ordenado = leads_enriq.sort_values(["score_rapido", "avaliacoes"], ascending=[False, False])
+    return set(ordenado.head(int(limite))["lead_id"].tolist())

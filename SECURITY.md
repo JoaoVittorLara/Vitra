@@ -29,6 +29,8 @@ Reporte qualquer falha que exponha uma chave, vaze dado de lead ou execute códi
 - As colunas de contato nunca vão para a LLM nem saem na resposta de `/classificar`. Elas são lidas separadamente apenas no ambiente local (`127.0.0.1`) para habilitar os botões de atalho da tela (WhatsApp, site e Google Maps).
 - O histórico guarda cada análise em `historico/` (pasta fora do Git), sem a chave de API, podendo guardar o status comercial e os links locais de contato da sua máquina em um bloco separado (`contatos_locais`). O nome do arquivo de cada análise nasce no servidor. O nome enviado pelo usuário nunca vira caminho. A rota `GET /api/historico/{id}` só aceita um id no formato do servidor, então um pedido não lê arquivos fora da pasta. Há testes para os dois casos.
 - Os ícones (`web/assets/icones.svg`) e o seletor de datas (`web/assets/vendor/flatpickr/`) ficam hospedados dentro do projeto. A tela não carrega scripts de CDN.
+- As consultas técnicas opcionais aos sites nos modos Normal e Profundo (Raio-X HTML, PageSpeed Insights, DNS MX/NS e saúde de links internos) validam todas as URLs contra SSRF: recusam esquemas fora de `http`/`https`, credenciais embutidas, `localhost`, IPs privados/reservados e domínios de teste (`.example`, `.local`), além de limitar o download do HTML a 512 KB.
+- A Mini-Auditoria HTML/PDF escapa 100% dos textos com `html.escape()` e nunca inclui chaves de API, contatos privados ou campos internos de qualificação.
 
 ## Se a sua chave vazar
 

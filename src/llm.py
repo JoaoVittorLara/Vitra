@@ -1,4 +1,4 @@
-"""Classificador LLM: envia leads à LLM (unitário ou em lotes otimizados), valida a resposta e guarda no cache."""
+"""Classificador LLM: envia leads à LLM (unitário, lote Normal v5 ou Profundo v6), valida e guarda no cache."""
 
 import hashlib
 import json
@@ -26,13 +26,13 @@ CAMPOS_PARA_LLM = [
 ]  # fmt: skip
 
 TipoOferta = Literal["site_novo", "melhoria_site", "descartar"]
-PROMPTS_DISPONIVEIS = ("v5", "v4", "v3", "v2")  # versões que a tela deixa escolher em Avançado
+PROMPTS_DISPONIVEIS = ("v6", "v5", "v4", "v3", "v2")  # versões que a tela deixa escolher em Avançado
 TextoCurto = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 ATRASOS_BACKOFF_429 = (15, 30, 60)
 
 
 class Veredito(BaseModel):
-    """A resposta para um lead. Um campo a mais, a menos ou fora do formato é erro."""
+    """A resposta para um lead. Campos opcionais extras existem só no modo Profundo (v6)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -42,10 +42,13 @@ class Veredito(BaseModel):
     motivo: TextoCurto
     lacunas: list[TextoCurto] = Field(min_length=1, max_length=4)
     gancho_abordagem: Annotated[str, StringConstraints(strip_whitespace=True)]
+    tese_venda: str | None = None
+    melhorias_top3: list[TextoCurto] | None = None
+    abordagens: dict[str, str] | None = None
 
 
 class _ItemLoteCurto(BaseModel):
-    """Schema curto por item no modo de lote (economiza ~35% dos tokens de saída)."""
+    """Schema curto por item no modo de lote Normal (v5)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -72,6 +75,48 @@ class _RespostaLote(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     resultados: list[_ItemLoteCurto]
+
+
+class _ItemLoteProfundo(BaseModel):
+    """Schema estruturado do Modo Profundo (v6): tese, Top 3 melhorias e 3 variações de abordagem."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: int = Field(ge=1)
+    bom: bool
+    prio: Literal[1, 2, 3]
+    oferta: TipoOferta
+    motivo: TextoCurto
+    lacunas: list[TextoCurto] = Field(min_length=1, max_length=4)
+    tese: TextoCurto
+    top3: list[TextoCurto] = Field(min_length=1, max_length=3)
+    ab_curta: Annotated[str, StringConstraints(strip_whitespace=True)]
+    ab_consultiva: Annotated[str, StringConstraints(strip_whitespace=True)]
+    ab_audio: Annotated[str, StringConstraints(strip_whitespace=True)]
+
+    def para_veredito(self) -> Veredito:
+        abordagens = (
+            {"curta": self.ab_curta, "consultiva": self.ab_consultiva, "audio_30s": self.ab_audio}
+            if (self.ab_curta or self.ab_consultiva or self.ab_audio)
+            else None
+        )
+        return Veredito(
+            bom_lead=self.bom,
+            prioridade=self.prio,
+            tipo_oferta=self.oferta,
+            motivo=self.motivo,
+            lacunas=self.lacunas,
+            gancho_abordagem=self.ab_curta,
+            tese_venda=self.tese,
+            melhorias_top3=self.top3,
+            abordagens=abordagens,
+        )
+
+
+class _RespostaLoteProfundo(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    resultados: list[_ItemLoteProfundo]
 
 
 # Esquema unitário (prompts v2, v3 e v4).
@@ -115,6 +160,39 @@ ESQUEMA_LOTE = {
     "additionalProperties": False,
 }
 
+# Esquema em lote do Modo Profundo (prompt v6).
+ESQUEMA_PROFUNDO = {
+    "type": "object",
+    "properties": {
+        "resultados": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "integer"},
+                    "bom": {"type": "boolean"},
+                    "prio": {"type": "integer", "enum": [1, 2, 3]},
+                    "oferta": {"type": "string", "enum": ["site_novo", "melhoria_site", "descartar"]},
+                    "motivo": {"type": "string"},
+                    "lacunas": {"type": "array", "items": {"type": "string"}},
+                    "tese": {"type": "string"},
+                    "top3": {"type": "array", "items": {"type": "string"}},
+                    "ab_curta": {"type": "string"},
+                    "ab_consultiva": {"type": "string"},
+                    "ab_audio": {"type": "string"},
+                },
+                "required": [
+                    "id", "bom", "prio", "oferta", "motivo", "lacunas",
+                    "tese", "top3", "ab_curta", "ab_consultiva", "ab_audio",
+                ],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["resultados"],
+    "additionalProperties": False,
+}
+
 
 def dados_para_llm(lead) -> dict:
     """Separa do lead só os campos que a LLM pode receber (sem contato nem nome da empresa)."""
@@ -130,12 +208,12 @@ def dados_para_llm(lead) -> dict:
     }
     dados = {campo: lead[campo] if campo in lead else derivados[campo] for campo in CAMPOS_PARA_LLM}
     if pd.isna(dados["nota"]):
-        dados["nota"] = None  # lead sem nota no Google
+        dados["nota"] = None
     return dados
 
 
-def montar_ficha_compacta(lead, idx_lote: int, tecnico: dict | None = None) -> str:
-    """Converte sinais do lead + Camadas 1 e 2 em ficha plana minimalista (<= 120 tokens), 100% sem PII.
+def montar_ficha_compacta(lead, idx_lote: int, tecnico: dict | None = None, max_fatos: int = 7) -> str:
+    """Converte sinais do lead + Camadas 1, 2 e 3 em ficha plana minimalista, 100% sem PII.
 
     Nunca inclui nome da empresa, lead_id, telefone, WhatsApp, e-mail, endereço ou URL.
     """
@@ -186,12 +264,14 @@ def montar_ficha_compacta(lead, idx_lote: int, tecnico: dict | None = None) -> s
 
     fatos_tec = (tecnico or {}).get("fatos") or []
     if fatos_tec:
-        partes.append("Site: " + "; ".join(fatos_tec[:7]))
+        partes.append("Site: " + "; ".join(fatos_tec[:max_fatos]))
 
     return " | ".join(partes)
 
 
 def ler_prompt(versao: str) -> str:
+    if versao == "v6":
+        return (RAIZ / "prompts" / "classificar_v6_profundo.txt").read_text(encoding="utf-8")
     if versao == "v5":
         return (RAIZ / "prompts" / "classificar_v5_lote.txt").read_text(encoding="utf-8")
     return (RAIZ / "prompts" / f"classificar_{versao}.txt").read_text(encoding="utf-8")
@@ -237,8 +317,6 @@ def _arquivo_de_cache(
     temperatura: float = 0.0,
     extras: dict | None = None,
 ) -> Path:
-    # A chave junta o lead, o provedor, o modelo e o prompt. Se um deles muda, a resposta antiga não serve.
-    # Com temperatura 0 e sem extras a chave fica igual à de antes, para não invalidar o cache que já existe.
     chave = {"lead": dados, "provedor": config.PROVEDOR, "modelo": config.MODELO, "prompt": prompt}
     if temperatura:
         chave["temperatura"] = round(float(temperatura), 2)
@@ -270,7 +348,8 @@ def veio_do_cache(
     """Diz se o veredito deste lead já está no cache, ou seja, se classificar não vai chamar a API."""
     versao = versao_prompt or config.VERSAO_PROMPT
     prompt = montar_prompt_com_persona(ler_prompt(versao), persona)
-    extras = _extras_cache(persona, fatos_tecnicos, _sinais_camada1_para_cache(lead) if versao == "v5" else None)
+    sinais_c1 = _sinais_camada1_para_cache(lead) if versao in ("v5", "v6") else None
+    extras = _extras_cache(persona, fatos_tecnicos, sinais_c1)
     return _arquivo_de_cache(dados_para_llm(lead), prompt, pasta_cache, temperatura, extras=extras).is_file()
 
 
@@ -286,7 +365,8 @@ def limpar_cache_leads(
     prompt = montar_prompt_com_persona(ler_prompt(versao), persona)
     removidos = 0
     for lead in leads.to_dict("records"):
-        extras = _extras_cache(persona, None, _sinais_camada1_para_cache(lead) if versao == "v5" else None)
+        sinais_c1 = _sinais_camada1_para_cache(lead) if versao in ("v5", "v6") else None
+        extras = _extras_cache(persona, None, sinais_c1)
         arquivo = _arquivo_de_cache(dados_para_llm(lead), prompt, pasta_cache, temperatura, extras=extras)
         if arquivo.is_file():
             arquivo.unlink()
@@ -337,14 +417,24 @@ def perguntar_lote_a_llm(
     prompt: str,
     cliente=None,
     temperatura: float = 0.0,
+    profundo: bool = False,
     atrasos_backoff: tuple[float, ...] = ATRASOS_BACKOFF_429,
     sleep_fn=time.sleep,
 ) -> dict[int, Veredito]:
-    """Envia um lote de fichas compactas (1..8) em uma única chamada e devolve {id: Veredito}."""
+    """Envia um lote de fichas compactas em 1 chamada (Normal v5 ou Profundo v6) e devolve {id: Veredito}."""
     cliente = cliente or _cliente_groq()
     conteudo_usuario = "\n".join(fichas)
-    # Modelos de raciocínio (como gpt-oss-120b) compartilham max_completion_tokens entre raciocínio e JSON final.
-    max_completion_tokens = min(8192, max(2048, 900 * len(fichas)))
+    # Modelos de raciocínio (gpt-oss-120b) compartilham max_completion_tokens entre pensamento interno e JSON final.
+    if profundo:
+        max_completion_tokens = min(8192, max(3072, 1400 * len(fichas)))
+        esquema = ESQUEMA_PROFUNDO
+        nome_esquema = "lote_profundo"
+        modelo_resposta = _RespostaLoteProfundo
+    else:
+        max_completion_tokens = min(8192, max(2048, 900 * len(fichas)))
+        esquema = ESQUEMA_LOTE
+        nome_esquema = "lote_vereditos"
+        modelo_resposta = _RespostaLote
 
     def _chamar(estrito: bool, usar_reasoning_effort: bool):
         def _executar(modelo_nome: str):
@@ -358,7 +448,7 @@ def perguntar_lote_a_llm(
                 ],
                 "response_format": {
                     "type": "json_schema",
-                    "json_schema": {"name": "lote_vereditos", "strict": estrito, "schema": ESQUEMA_LOTE},
+                    "json_schema": {"name": nome_esquema, "strict": estrito, "schema": esquema},
                 },
             }
             if usar_reasoning_effort and "gpt-oss" in modelo_nome.lower():
@@ -375,7 +465,7 @@ def perguntar_lote_a_llm(
         log.warning("lote HTTP 400 com strict=True; tentando novamente com strict=False")
         resposta = _chamar(estrito=False, usar_reasoning_effort=False)
 
-    lote = _RespostaLote.model_validate_json(resposta.choices[0].message.content)
+    lote = modelo_resposta.model_validate_json(resposta.choices[0].message.content)
     return {item.id: item.para_veredito() for item in lote.resultados}
 
 
@@ -391,12 +481,12 @@ def classificar(
 ) -> Veredito:
     """Devolve o veredito de um lead. Lê o cache antes de chamar a API (a não ser com usar_cache=False)."""
     versao = versao_prompt or config.VERSAO_PROMPT
-    if versao == "v5":
+    if versao in ("v5", "v6"):
         resultados = classificar_lote(
             [(lead, tecnico)],
             cliente=cliente,
             pasta_cache=pasta_cache,
-            versao_prompt="v5",
+            versao_prompt=versao,
             temperatura=temperatura,
             usar_cache=usar_cache,
             persona=persona,
@@ -440,13 +530,12 @@ def classificar_lote(
     atrasos_backoff: tuple[float, ...] = ATRASOS_BACKOFF_429,
     sleep_fn=time.sleep,
 ) -> list[tuple[Veredito, bool]]:
-    """Classifica vários leads usando cache individual por lead + chamadas em lote com ficha compacta.
-
-    itens: lista de `lead` ou `(lead, tecnico)`.
-    Retorna lista paralela de `(Veredito, do_cache)`.
-    """
+    """Classifica vários leads usando cache individual por lead + chamadas em lote (v5 Normal ou v6 Profundo)."""
+    profundo = versao_prompt == "v6"
     prompt = montar_prompt_com_persona(ler_prompt(versao_prompt), persona)
-    tam = max(1, min(8, int(tamanho_lote)))
+    teto_lote = 5 if profundo else 8
+    tam = max(1, min(teto_lote, int(tamanho_lote)))
+    max_fatos = 12 if profundo else 7
 
     normalizados: list[tuple[dict, dict | None]] = [
         item if isinstance(item, tuple) and len(item) == 2 else (item, None) for item in itens
@@ -475,7 +564,10 @@ def classificar_lote(
         if chamadas_feitas > 0 and pausa_entre_lotes > 0:
             sleep_fn(pausa_entre_lotes)
 
-        fichas = [montar_ficha_compacta(lead, idx_lote=i + 1, tecnico=tec) for i, (_, lead, tec, _) in enumerate(bloco)]
+        fichas = [
+            montar_ficha_compacta(lead, idx_lote=i + 1, tecnico=tec, max_fatos=max_fatos)
+            for i, (_, lead, tec, _) in enumerate(bloco)
+        ]
         chamadas_feitas += 1
         try:
             mapa = perguntar_lote_a_llm(
@@ -483,6 +575,7 @@ def classificar_lote(
                 prompt,
                 cliente=cliente,
                 temperatura=temperatura,
+                profundo=profundo,
                 atrasos_backoff=atrasos_backoff,
                 sleep_fn=sleep_fn,
             )
@@ -493,18 +586,18 @@ def classificar_lote(
             else:
                 raise
 
-        # Grava os itens válidos e aplica fallback unitário apenas para os que faltaram no lote.
         for i, (pos, lead, tec, arquivo) in enumerate(bloco):
             idx_lote = i + 1
             veredito = mapa.get(idx_lote)
             if veredito is None:
-                ficha_unit = montar_ficha_compacta(lead, idx_lote=1, tecnico=tec)
+                ficha_unit = montar_ficha_compacta(lead, idx_lote=1, tecnico=tec, max_fatos=max_fatos)
                 try:
                     unit_res = perguntar_lote_a_llm(
                         [ficha_unit],
                         prompt,
                         cliente=cliente,
                         temperatura=temperatura,
+                        profundo=profundo,
                         atrasos_backoff=atrasos_backoff,
                         sleep_fn=sleep_fn,
                     )
@@ -515,7 +608,7 @@ def classificar_lote(
                     else:
                         raise
                 if veredito is None:
-                    log.warning("fallback unitário v5 indisponível; usando v4 para este lead")
+                    log.warning("fallback unitário indisponível; usando v4 para este lead")
                     veredito = perguntar_a_llm(dados_para_llm(lead), ler_prompt("v4"), cliente=cliente, temperatura=temperatura)
             pasta_cache.mkdir(parents=True, exist_ok=True)
             arquivo.write_text(veredito.model_dump_json(), encoding="utf-8")

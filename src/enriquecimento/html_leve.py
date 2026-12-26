@@ -260,6 +260,34 @@ def analisar_html(
     rotulo_conv = {1: "Conversão: só formulário/estático", 2: "Conversão: WhatsApp direto", 3: "Conversão: agendamento/checkout"}
     fatos.append(rotulo_conv[nivel_conversao])
 
+    # Extrai até 8 caminhos relativos internos (sem esquema/domínio) para a Camada 3 testar saúde de links sem novo GET.
+    host_base = (urlparse(url_final).hostname or "").lower().removeprefix("www.")
+    caminhos_internos: list[str] = []
+    vistos: set[str] = set()
+    for href in parser.hrefs:
+        h = (href or "").strip()
+        if not h or h.startswith(("#", "mailto:", "tel:", "javascript:")):
+            continue
+        p = urlparse(h)
+        if p.scheme:
+            if p.scheme.lower() not in ("http", "https"):
+                continue
+            host_h = (p.hostname or "").lower().removeprefix("www.")
+            if not host_base or host_h != host_base:
+                continue
+            caminho = p.path or "/"
+        else:
+            caminho = p.path if p.path.startswith("/") else f"/{p.path}"
+        caminho = caminho.split("#")[0].strip()
+        if caminho in ("", "/") or caminho in vistos:
+            continue
+        if any(caminho.lower().endswith(ext) for ext in (".jpg", ".jpeg", ".png", ".gif", ".svg", ".webp", ".pdf", ".css", ".js")):
+            continue
+        vistos.add(caminho)
+        caminhos_internos.append(caminho)
+        if len(caminhos_internos) >= 8:
+            break
+
     return {
         "ok": True,
         "cms": cms,
@@ -277,6 +305,7 @@ def analisar_html(
         "tem_lgpd": tem_lgpd,
         "tem_prova_social": tem_prova_social,
         "nivel_conversao": nivel_conversao,
+        "caminhos_internos": caminhos_internos,
         "fatos_site": fatos,
     }
 

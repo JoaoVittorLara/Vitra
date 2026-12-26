@@ -4,6 +4,26 @@ Todas as mudanças relevantes do Vitra são registradas neste arquivo.
 
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e usa [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [1.0.0] - 2026-12-26
+
+Lançamento estável com o Modo Profundo ativo, inspeção de DNS, 3 variações de abordagem, Mini-Auditoria exportável e cronômetro de análise.
+
+### Adicionado
+- **Modo Profundo ativo (Top 60 · Dossiê):** herda toda a análise das camadas anteriores, aplica triagem automática dos Top 60 leads quando o arquivo tem mais de 60 empresas e executa o diagnóstico comercial aprofundado em lotes otimizados de 3 leads.
+- **Inspeção de DNS (NS e MX)** para identificar provedor de hospedagem/DNS e presença de e-mail corporativo, além de verificação de saúde de links internos (páginas 404) e detecção de blog WordPress desatualizado.
+- **Tese de venda, Top 3 melhorias prioritárias e 3 variações de abordagem (A/B):** abas **Curta**, **Consultiva** e **Áudio 30s** no painel de detalhe, integradas aos botões **Copiar**, **Abrir WhatsApp** e à exportação em CSV.
+- **Mini-Auditoria exportável de 1 página (HTML/PDF):** relatório consultivo pronto para salvar em PDF pelo navegador, com nota no Google Maps, benchmarking local, métricas e prévia mobile do PageSpeed Insights, Raio-X técnico e Top 3 melhorias (completo no Modo Profundo e parcial no Modo Normal).
+- **Cronômetro ao vivo e tempo total da análise:** contador em tempo real durante a classificação (pausável) e cartão **Tempo total** com média por lead no Ranking, no resumo de conclusão e nos detalhes da análise.
+
+### Alterado
+- Painel **Avançado** transformado em card expansível unificado com animação suave a 60 fps e controles para ativar ou desativar a inspeção de DNS e a checagem de links internos/WordPress.
+- Estimativas na Etapa 2 reescritas em linguagem direta: **Uso da API** (chamadas à IA, tokens e percentual do limite diário) e **Tempo estimado** realista e independente para cada modo (com tempo médio por lead e indicação `15 min+` em listas longas).
+- Dashboard e lista **Analisados** atualizados com indicador, filtro e contagem dedicados para análises do Modo Profundo.
+
+### Corrigido
+- Rolagem da tela que ficava presa ao alternar seletores no painel **Avançado**, evitando corte da barra superior e faixa escura no rodapé.
+- Contagem de leads enviados à IA no cartão de indicadores do Ranking, descontando os leads economizados pelo pré-filtro e pela triagem.
+
 ## [0.9.9] - 2026-12-25
 
 Enriquecimento técnico em camadas (offline e web), integração com PageSpeed Insights e motor de economia de tokens.

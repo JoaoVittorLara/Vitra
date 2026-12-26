@@ -12,7 +12,8 @@ from pathlib import Path
 import pandas as pd
 
 from src import baseline, config, llm
-from src.enriquecimento.camada1_csv import enriquecer_camada1
+from src.enriquecimento.camada1_csv import enriquecer_camada1, selecionar_top_triagem
+from src.enriquecimento.camada3_profundo import enriquecer_camada3
 from src.enriquecimento.pipeline import enriquecer_camada2, lead_saturado
 from src.load import carregar_leads
 
@@ -40,10 +41,11 @@ def _evento_lead(
     *,
     economizados_regras: int = 0,
     economizados_saturado: int = 0,
+    economizados_triagem: int = 0,
     fase: str = "classificando",
 ) -> dict:
     nota = None if pd.isna(lead.get("nota")) else float(lead["nota"])
-    evento = {
+    return {
         "feitos": feitos,
         "total": total,
         "do_cache": do_cache,
@@ -58,9 +60,9 @@ def _evento_lead(
         },
         "economizados_regras": economizados_regras,
         "economizados_saturado": economizados_saturado,
+        "economizados_triagem": economizados_triagem,
         "fase": fase,
     }
-    return evento
 
 
 def ranquear(leads: pd.DataFrame, classificador: str = "llm") -> pd.DataFrame:
@@ -90,17 +92,19 @@ def ranquear_em_etapas(
     usar_short_circuit_saturado: bool = False,
     usar_html: bool = False,
     usar_pagespeed: bool = False,
+    usar_dns: bool = True,
+    usar_saude_links: bool = True,
     dispositivo_pagespeed: str = "mobile",
     categorias_pagespeed: tuple[str, ...] | list[str] = ("performance", "seo"),
     chave_pagespeed: str = "",
     tamanho_lote: int = 5,
+    limite_triagem_profundo: int | None = None,
     pasta_cache_tecnico: Path | None = None,
     pausa_entre_lotes: float = 2.0,
 ):
-    """Como ranquear, mas avisa a cada lead e integra Camadas 1 e 2 + economia de tokens.
+    """Como ranquear, mas avisa a cada lead e integra Camadas 1, 2 e 3 + economia de tokens.
 
-    Gera um dicionário {"feitos", "total", "do_cache", "lead_atual", ...} por lead e,
-    por último, {"ranking": tabela, "screenshots_locais": {...}, ...}.
+    classificador: "regras" (Rápido), "llm" (Normal) ou "profundo" (Top 60 + Camada 3 + prompt v6).
     """
     leads_enriq = enriquecer_camada1(leads, contatos_locais=contatos_locais, emails_brutos=emails_brutos)
     regras = baseline.classificar_leads(leads_enriq, baseline.classificar_regras_do_operador)[VEREDITO]
@@ -108,18 +112,34 @@ def ranquear_em_etapas(
     screenshots_locais: dict[str, str] = {}
     economizados_regras = 0
     economizados_saturado = 0
+    economizados_triagem = 0
 
     if classificador == "regras":
         vereditos = regras.assign(do_cache=False, origem_veredito="regras")
     else:
-        versao_efetiva = versao_prompt or config.VERSAO_PROMPT
-        usar_lote = versao_efetiva == "v5" and int(tamanho_lote) > 1
+        eh_profundo = classificador == "profundo"
+        versao_efetiva = versao_prompt or ("v6" if eh_profundo else config.VERSAO_PROMPT)
+        tam_lote = min(int(tamanho_lote), 3) if eh_profundo else int(tamanho_lote)
+        usar_lote = (versao_efetiva in ("v5", "v6")) and tam_lote >= 1 and (eh_profundo or tam_lote > 1)
         padrao_unitario = (
-            versao_efetiva == config.VERSAO_PROMPT
+            not eh_profundo
+            and versao_efetiva == config.VERSAO_PROMPT
             and temperatura == 0.0
             and usar_cache
             and persona == "sites_lp"
         )
+
+        # Triagem automática Top 60 no Modo Profundo usando o score determinístico da Camada 1.
+        limite_top = limite_triagem_profundo if limite_triagem_profundo is not None else (config.LIMITES_MODO.get("profundo") or 60)
+        ids_top_profundo: set[str] | None = None
+        if eh_profundo:
+            elegiveis_mask = [
+                (not usar_prefiltro_regras) or bool(regras_por_id[lid]["bom_lead"]) for lid in leads_enriq["lead_id"]
+            ]
+            elegiveis_df = leads_enriq[elegiveis_mask]
+            if len(elegiveis_df) > limite_top:
+                ids_top_profundo = selecionar_top_triagem(elegiveis_df, limite=limite_top)
+
         contatos = contatos_locais or {}
         total = len(leads_enriq)
         feitos = 0
@@ -137,7 +157,7 @@ def ranquear_em_etapas(
                 temperatura=temperatura,
                 usar_cache=usar_cache,
                 persona=persona,
-                tamanho_lote=tamanho_lote,
+                tamanho_lote=tam_lote,
                 pausa_entre_lotes=pausa_entre_lotes,
             )
             eventos = []
@@ -149,7 +169,7 @@ def ranquear_em_etapas(
                         "lead_id": lead_item["lead_id"],
                         **ver,
                         "do_cache": veio_cache,
-                        "origem_veredito": "llm",
+                        "origem_veredito": "profundo" if eh_profundo else "llm",
                         "tecnico": (tec_item or {}).get("resumo_tecnico"),
                     }
                 )
@@ -162,7 +182,8 @@ def ranquear_em_etapas(
                         ver,
                         economizados_regras=economizados_regras,
                         economizados_saturado=economizados_saturado,
-                        fase="classificando_lote",
+                        economizados_triagem=economizados_triagem,
+                        fase="classificando_profundo" if eh_profundo else "classificando_lote",
                     )
                 )
             fila_lote.clear()
@@ -201,25 +222,78 @@ def ranquear_em_etapas(
                     ver,
                     economizados_regras=economizados_regras,
                     economizados_saturado=economizados_saturado,
+                    economizados_triagem=economizados_triagem,
                     fase="prefiltro",
                 )
                 continue
 
-            # Camada 2 (Web leve + PageSpeed opcional) somente nos leads que passaram no pré-filtro.
+            # Triagem Top 60 no modo Profundo: excedentes ficam no ranking sem gastar Camada 3 nem IA.
+            if ids_top_profundo is not None and lid not in ids_top_profundo:
+                economizados_triagem += 1
+                feitos += 1
+                site_proprio = bool(lead.get("tem_site")) and not bool(lead.get("site_so_rede_social"))
+                bom = bool(regra["bom_lead"])
+                score = int(lead.get("score_rapido") or 0)
+                ver = {
+                    "bom_lead": bom,
+                    "prioridade": 3,
+                    "tipo_oferta": ("melhoria_site" if site_proprio else "site_novo") if bom else "descartar",
+                    "motivo": f"Fora da triagem Top {limite_top} do modo Profundo (score {score}/100). {regra['motivo']}",
+                    "lacunas": [f"Fora do Top {limite_top} priorizado pela Camada 1"],
+                    "gancho_abordagem": "",
+                }
+                linhas.append(
+                    {
+                        "lead_id": lid,
+                        **ver,
+                        "do_cache": False,
+                        "origem_veredito": "triagem_fora_top60",
+                        "tecnico": None,
+                    }
+                )
+                yield _evento_lead(
+                    feitos,
+                    total,
+                    False,
+                    lead,
+                    ver,
+                    economizados_regras=economizados_regras,
+                    economizados_saturado=economizados_saturado,
+                    economizados_triagem=economizados_triagem,
+                    fase="triagem_top60",
+                )
+                continue
+
+            # Enriquecimento Web (Camada 2 no Normal; Camada 3 completa no Profundo).
             tec = None
             site_url = (contatos.get(lid) or {}).get("site_url")
-            if (usar_html or usar_pagespeed) and site_url:
-                tec = enriquecer_camada2(
-                    lead,
-                    site_url,
-                    usar_html=usar_html,
-                    usar_pagespeed=usar_pagespeed,
-                    dispositivo_pagespeed=dispositivo_pagespeed,
-                    categorias_pagespeed=categorias_pagespeed,
-                    chave_pagespeed=chave_pagespeed,
-                    usar_cache=usar_cache,
-                    pasta_cache_tecnico=pasta_cache_tecnico,
-                )
+            if site_url and (eh_profundo or usar_html or usar_pagespeed):
+                if eh_profundo:
+                    tec = enriquecer_camada3(
+                        lead,
+                        site_url,
+                        usar_html=usar_html,
+                        usar_pagespeed=usar_pagespeed,
+                        usar_dns=usar_dns,
+                        usar_saude_links=usar_saude_links,
+                        dispositivo_pagespeed=dispositivo_pagespeed,
+                        categorias_pagespeed=categorias_pagespeed,
+                        chave_pagespeed=chave_pagespeed,
+                        usar_cache=usar_cache,
+                        pasta_cache_tecnico=pasta_cache_tecnico,
+                    )
+                else:
+                    tec = enriquecer_camada2(
+                        lead,
+                        site_url,
+                        usar_html=usar_html,
+                        usar_pagespeed=usar_pagespeed,
+                        dispositivo_pagespeed=dispositivo_pagespeed,
+                        categorias_pagespeed=categorias_pagespeed,
+                        chave_pagespeed=chave_pagespeed,
+                        usar_cache=usar_cache,
+                        pasta_cache_tecnico=pasta_cache_tecnico,
+                    )
                 if tec.get("screenshot_mobile_b64"):
                     screenshots_locais[lid] = tec["screenshot_mobile_b64"]
 
@@ -255,18 +329,19 @@ def ranquear_em_etapas(
                     ver,
                     economizados_regras=economizados_regras,
                     economizados_saturado=economizados_saturado,
+                    economizados_triagem=economizados_triagem,
                     fase="saturado",
                 )
                 continue
 
             if usar_lote:
                 fila_lote.append((lead, tec))
-                if len(fila_lote) >= int(tamanho_lote):
+                if len(fila_lote) >= tam_lote:
                     for ev in _flush_lote() or ():
                         yield ev
                 continue
 
-            # Caminho unitário (prompts v2/v3/v4 ou tamanho_lote == 1).
+            # Caminho unitário (prompts v2/v3/v4 ou tamanho_lote == 1 no Normal).
             fatos_tec = (tec or {}).get("fatos") or None
             if padrao_unitario and not fatos_tec:
                 do_cache = llm.veio_do_cache(lead)
@@ -289,7 +364,7 @@ def ranquear_em_etapas(
                         persona=persona,
                         tecnico=tec,
                     ).model_dump()
-                except TypeError:  # compatibilidade com mocks unitários sem kwargs extras
+                except TypeError:
                     do_cache = usar_cache and llm.veio_do_cache(lead)
                     ver = llm.classificar(lead, cliente).model_dump()
 
@@ -311,6 +386,7 @@ def ranquear_em_etapas(
                 ver,
                 economizados_regras=economizados_regras,
                 economizados_saturado=economizados_saturado,
+                economizados_triagem=economizados_triagem,
                 fase="classificando",
             )
 
@@ -326,6 +402,7 @@ def ranquear_em_etapas(
         "screenshots_locais": screenshots_locais,
         "economizados_regras": economizados_regras,
         "economizados_saturado": economizados_saturado,
+        "economizados_triagem": economizados_triagem,
     }
 
 

@@ -99,6 +99,8 @@ def test_pagina_inicial_e_arquivos_da_tela_sao_servidos(cliente):
     assert 'id="adv-saturado"' in pagina.text
     assert 'id="adv-html"' in pagina.text
     assert 'id="adv-pagespeed"' in pagina.text
+    assert 'id="adv-dns"' in pagina.text
+    assert 'id="adv-links"' in pagina.text
     assert 'id="res-cota"' in pagina.text
     assert 'id="prog-econ"' in pagina.text
     assert 'id="modal-comparar"' in pagina.text
@@ -158,19 +160,41 @@ def test_info_diz_se_ha_chave_sem_revelar_a_chave(cliente, monkeypatch):
     assert dados["chave_no_env"] is True
     assert dados["chave_pagespeed_no_env"] is True
     assert dados["versao"] == config.VERSAO
-    assert dados["prompts_disponiveis"] == ["v5", "v4", "v3", "v2"]
+    assert dados["prompts_disponiveis"] == ["v6", "v5", "v4", "v3", "v2"]
     assert len(dados["personas"]) == 4
     assert dados["limites_modo"]["normal"] == 300
+    assert dados["limites_modo"]["profundo"] == 60
     assert [m["id"] for m in dados["modos"]] == ["rapido", "normal", "profundo"]
     assert dados["modos"][0]["disponivel"] is True
     assert dados["modos"][1]["disponivel"] is True
-    assert dados["modos"][2]["disponivel"] is False
+    assert dados["modos"][2]["disponivel"] is True
     assert "chave-secreta" not in resposta.text
     assert "chave-pagespeed-secreta" not in resposta.text
 
 
-def test_classificar_aceita_modos_rapido_normal_e_recusa_profundo(cliente, llm_simulada, monkeypatch):
+def test_classificar_aceita_modos_rapido_normal_e_profundo(cliente, llm_simulada, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "chave-falsa")
+    monkeypatch.setattr(
+        llm,
+        "classificar_lote",
+        lambda itens, **kwargs: [
+            (
+                Veredito(
+                    bom_lead=True,
+                    prioridade=1,
+                    tipo_oferta="site_novo",
+                    motivo="Profundo simulado.",
+                    lacunas=["Sem site"],
+                    gancho_abordagem="Oi curta.",
+                    tese_venda="Tese profunda.",
+                    melhorias_top3=["M1", "M2", "M3"],
+                    abordagens={"curta": "Oi curta.", "consultiva": "Oi consultiva.", "audio_30s": "Oi áudio."},
+                ),
+                False,
+            )
+            for _ in itens
+        ],
+    )
     conteudo = CSV_FICTICIO.read_bytes()
 
     resp_rapido = enviar(cliente, conteudo, classificador="rapido")
@@ -182,8 +206,20 @@ def test_classificar_aceita_modos_rapido_normal_e_recusa_profundo(cliente, llm_s
     assert len(linhas(resp_normal)[-1]["ranking"]) == 30
 
     resp_profundo = enviar(cliente, conteudo, classificador="profundo")
-    assert resp_profundo.status_code == 400
-    assert "em desenvolvimento" in resp_profundo.json()["detail"].lower()
+    assert resp_profundo.status_code == 200
+    final_prof = linhas(resp_profundo)[-1]
+    assert len(final_prof["ranking"]) == 30
+    assert final_prof["ranking"][0]["tese_venda"] == "Tese profunda."
+    assert final_prof["ranking"][0]["abordagens"]["audio_30s"] == "Oi áudio."
+
+    # Rota de Mini-Auditoria HTML/PDF funciona sobre o histórico salvo
+    lead_id = final_prof["ranking"][0]["lead_id"]
+    resp_aud = cliente.get(f"/api/historico/{final_prof['historico_id']}/leads/{lead_id}/auditoria")
+    assert resp_aud.status_code == 200
+    assert "text/html" in resp_aud.headers["content-type"]
+    assert "Tese profunda." in resp_aud.text
+    assert "M1" in resp_aud.text
+    assert cliente.get("/api/historico/id-invalido/leads/L001/auditoria").status_code == 404
 
 
 def test_exemplo_devolve_os_leads_ficticios(cliente):
@@ -406,6 +442,45 @@ def test_prefiltro_economiza_chamadas_da_llm_para_leads_reprovados_pelas_regras(
     origens = {lead["origem_veredito"] for lead in final["ranking"]}
     assert "regras_prefiltro" in origens
     assert "llm" in origens
+
+
+def test_modo_profundo_aplica_triagem_top60_em_csv_com_70_leads(cliente, monkeypatch):
+    cabecalho, primeira_linha = CSV_FICTICIO.read_text(encoding="utf-8-sig").splitlines()[:2]
+    linhas_csv = [cabecalho]
+    for i in range(70):
+        linhas_csv.append(primeira_linha.replace("Padaria Aurora Dourada", f"Padaria Top {i}"))
+    csv_70 = ("\r\n".join(linhas_csv)).encode("utf-8-sig")
+
+    chamados = []
+
+    def lote_fake(itens, **kwargs):
+        chamados.extend(itens)
+        return [
+            (
+                Veredito(
+                    bom_lead=True,
+                    prioridade=1,
+                    tipo_oferta="site_novo",
+                    motivo="Top 60 analisado.",
+                    lacunas=["Sem site"],
+                    gancho_abordagem="Oi!",
+                    tese_venda="Tese.",
+                    melhorias_top3=["A", "B", "C"],
+                    abordagens={"curta": "Oi!", "consultiva": "Olá!", "audio_30s": "Fala pessoal!"},
+                ),
+                False,
+            )
+            for _ in itens
+        ]
+
+    monkeypatch.setattr(llm, "classificar_lote", lote_fake)
+    resp = enviar(cliente, csv_70, classificador="profundo")
+
+    assert resp.status_code == 200
+    final = linhas(resp)[-1]
+    assert len(final["ranking"]) == 70
+    assert final["economizados_triagem"] == 10
+    assert len(chamados) == 60
 
 
 def test_classificar_grava_contatos_locais_so_no_historico_e_transmite_lead_atual(cliente, llm_simulada):

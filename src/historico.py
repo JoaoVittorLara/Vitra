@@ -12,7 +12,17 @@ from pathlib import Path
 
 PASTA = Path(__file__).parent.parent / "historico"
 STATUS_COMERCIAIS = ("nao_contatado", "contatado", "respondeu", "descartado")
-CAMPOS_DO_VEREDITO = ("bom_lead", "prioridade", "tipo_oferta", "motivo", "lacunas", "gancho_abordagem")
+CAMPOS_DO_VEREDITO = (
+    "bom_lead",
+    "prioridade",
+    "tipo_oferta",
+    "motivo",
+    "lacunas",
+    "gancho_abordagem",
+    "tese_venda",
+    "melhorias_top3",
+    "abordagens",
+)
 # Só um id neste formato vira nome de arquivo. Os microssegundos mantêm a ordem de duas análises no mesmo segundo.
 FORMATO_ID = re.compile(r"\d{8}-\d{6}-\d{6}-[0-9a-f]{6}")
 
@@ -157,6 +167,7 @@ def painel() -> dict:
         "nota_media": _media(unicas),
         **_contar(unicas),
         "llm": sum(analise["classificador"] == "llm" for analise in analises),
+        "profundo": sum(analise["classificador"] == "profundo" for analise in analises),
         "regras": sum(analise["classificador"] == "regras" for analise in analises),
         "do_cache": sum(bool(lead.get("do_cache")) for analise in analises for lead in analise["ranking"]),
         "ultimas": [resumo(analise) for analise in analises[:5]],

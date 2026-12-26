@@ -6,19 +6,20 @@ from dotenv import load_dotenv
 
 load_dotenv()  # lê o arquivo .env da pasta do projeto
 
-VERSAO = "0.9.9"
+VERSAO = "1.0.0"
 PROVEDOR = "groq"
 MODELO = os.getenv("LLM_MODELO", "openai/gpt-oss-120b")
 MODELO_FALLBACK = os.getenv("LLM_MODELO_FALLBACK", "").strip()
-VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v4")  # v4 é o padrão unitário; v5 habilita lotes otimizados na tela
+VERSAO_PROMPT = os.getenv("LLM_VERSAO_PROMPT", "v4")  # v4 é padrão unitário; v5 (lote Normal) e v6 (Profundo) na tela
 
 LIMITES_MODO = {
     "rapido": None,  # 1.000+ leads offline sem custo
-    "normal": 300,  # Web leve + IA otimizada em lotes
-    "profundo": 60,  # Top 60 via triagem da Camada 1 (Marco 2 / v1.0.0)
+    "normal": 300,  # Web leve + IA otimizada em lotes de 5
+    "profundo": 60,  # Triagem automática Top 60 via Camada 1 + lotes de 3
 }
 
 TOKENS_MEDIOS_POR_LEAD = {
+    "v6": 520,  # dossiê profundo + 3 variações de abordagem em lotes de 3
     "v5": 310,  # ficha compacta + lote de 5 + chaves curtas
     "v4": 780,  # unitário JSON completo
     "v3": 680,
@@ -93,11 +94,11 @@ MODOS_ANALISE = [
     },
     {
         "id": "profundo",
-        "classificador": None,
+        "classificador": "profundo",
         "nome": "Profundo",
-        "selo": "Em breve",
-        "resumo": "Top 60 leads com DNS, 3 variações de abordagem e mini-auditoria exportável (v1.0.0).",
-        "disponivel": False,
+        "selo": "Top 60 · Dossiê",
+        "resumo": "Top 60 leads com DNS MX/NS, PageSpeed + print mobile, 3 abordagens (incl. áudio 30s) e Mini-Auditoria.",
+        "disponivel": True,
         "exige_chave": True,
         "limite_leads": LIMITES_MODO["profundo"],
     },
@@ -113,13 +114,13 @@ def instrucao_persona(persona_id: str) -> str:
 
 
 def resolver_classificador(modo: str) -> str:
-    """Converte o modo da interface (rapido/normal) para o classificador interno (regras/llm)."""
+    """Converte o modo da interface (rapido/normal/profundo) para o motor interno (regras/llm/profundo)."""
     if modo in ("rapido", "regras"):
         return "regras"
     if modo in ("normal", "llm"):
         return "llm"
     if modo == "profundo":
-        raise ValueError("O modo Profundo ainda está em desenvolvimento. Use o modo Rápido ou Normal.")
+        return "profundo"
     raise ValueError(f"Modo de análise desconhecido: {modo}")
 
 

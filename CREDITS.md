@@ -31,6 +31,7 @@ O Vitra não usa código desses projetos. Ele só lê o arquivo CSV que o painel
 | [pydantic](https://docs.pydantic.dev) | MIT |
 | [python-dotenv](https://github.com/theskumar/python-dotenv) | BSD-3-Clause |
 | [groq](https://pypi.org/project/groq/) | Apache-2.0 |
+| [dnspython](https://www.dnspython.org) | ISC |
 | [pytest](https://docs.pytest.org) | MIT |
 
 As licenças vêm dos metadados dos pacotes instalados. As dependências dessas bibliotecas estão em `requirements.txt`.
@@ -51,6 +52,7 @@ As licenças vêm dos metadados dos pacotes instalados. A tela em si usa HTML, C
 | Seletor de datas em intervalo | [Flatpickr](https://flatpickr.js.org) `4.6.13` (`flatpickr.min.js`, `pt.min.js` e `flatpickr.min.css`), hospedado localmente em `web/assets/vendor/flatpickr/` | MIT |
 | Ícones do menu e dos botões | [Lucide](https://lucide.dev), pacote `lucide-static` 1.61.0, copiados para `web/assets/icones.svg` | ISC |
 | Tempos, curvas e receitas das animações (menu, troca de tela, dropdowns, acordeões e números do dashboard) | Adaptados de [transitions.dev](https://transitions.dev), de Jakub Antalik | Uso pessoal e comercial permitido; a biblioteca não pode ser redistribuída como kit |
+| Card dropdown expansível do painel Avançado | Adaptado de [Uiverse.io / ilkhoeri](https://uiverse.io/ilkhoeri/curvy-newt-49) (`curvy-newt-49`) | MIT |
 
 ## Fontes e logo
 

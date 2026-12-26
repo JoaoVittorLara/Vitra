@@ -20,7 +20,7 @@
   <img alt="JavaScript" src="https://img.shields.io/badge/JavaScript-334155?style=flat-square&logo=javascript&logoColor=white">
 </p>
 
-<p align="center"><sub>Última verificação: 25/12/2026, com Python 3.14.7 no Windows 11. 149 testes passam.</sub></p>
+<p align="center"><sub>Última verificação: 26/12/2026, com Python 3.14.7 no Windows 11. 158 testes passam.</sub></p>
 
 Qualificador de leads com LLM. O Vitra lê os leads que o Prospecta exporta, dá um veredito para cada um e mede o resultado contra regras escritas em código e contra um gabarito.
 
@@ -113,7 +113,9 @@ Aplicadas nesta ordem. A primeira que serve decide.
 | `v1` | Escrito antes de ouvir o especialista: "sem site próprio e bem avaliado = bom lead". | 6 de 10 |
 | `v2` | As 5 regras do especialista. | 10 de 10 |
 | `v3` (avaliação final) | As mesmas 5 regras. Muda só a escrita do motivo. | 10 de 10 |
-| `v4` (atual na interface) | Mantém as 5 regras e amplia o diagnóstico com tipo de oferta, pontos de atenção e gancho de abordagem. | Avaliação histórica mantida na `v3` |
+| `v4` | Mantém as 5 regras e amplia o diagnóstico com tipo de oferta, pontos de atenção e gancho de abordagem. | Avaliação histórica mantida na `v3` |
+| `v5` (padrão do Modo Normal) | Classificação em lotes otimizados com ficha compacta, Raio-X HTML, PageSpeed e persona do vendedor. | Avaliação histórica mantida na `v3` |
+| `v6` (padrão do Modo Profundo) | Lotes de 3 leads com sinais de DNS/links, tese de venda, Top 3 melhorias e 3 variações de abordagem (Curta, Consultiva e Áudio 30s). | Avaliação histórica mantida na `v3` |
 
 - **Do v1 para o v2:** o v1 tratava "já tem site e boa presença digital" como baixa chance. O especialista julga de outro jeito: o que decide é a chance de o negócio responder e querer visibilidade.
 - **Do v2 para o v3:** o v2 escrevia motivos como "Regra 2 aplicada: ... portanto bom_lead true". O v3 pede uma frase natural, para um vendedor ler antes de ligar.
@@ -167,7 +169,7 @@ Com um critério de 5 regras, o modo `regras` faz o mesmo trabalho de graça. O 
 
 - **O gabarito segue as mesmas 5 regras.** O autor escreveu os 30 vereditos. Depois, 10 deles foram revisados para seguir as regras que ele mesmo ditou. Por isso as regras em código acertam 100% por construção. A comparação mede se a LLM aplica o critério tão bem quanto o código, e não se ela julga melhor que uma pessoa.
 - **São 30 leads fictícios (não são empresas reais).** As 30 empresas de `data/leads_ficticios.csv` foram criadas apenas para testar as ferramentas do Vitra (nomes, endereços, domínios `.example` e telefones são inventados). Com tão poucos leads, um acerto ou erro muda a acurácia em 5 pontos.
-- **Faltam dados que o especialista usa.** O Prospecta não exporta comentários do Google Maps, qualidade do atendimento ou do site, nem se a rede social teve post recente. A LLM também não recebe o nome da empresa, então não identifica se é franquia.
+- **Faltam dados que o especialista usa.** O Prospecta não exporta comentários do Google Maps, qualidade do atendimento nem se a rede social teve post recente. A LLM também não recebe o nome da empresa (redes repetidas no mesmo CSV são sinalizadas localmente, sem enviar o nome).
 - **A prioridade não é medida.** As métricas olham só o campo `bom_lead`.
 - **O gabarito não está no repositório.** Para reproduzir as métricas, escreva `data/gabarito_ajuste.csv` e `data/gabarito_teste.csv` com as colunas `lead_id`, `bom_lead` (`sim` ou `não`), `prioridade` e `motivo`.
 - **Um provedor só.** O projeto usa o Groq como provedor padrão de IA.
@@ -255,7 +257,7 @@ Os dois comandos gravam `data/leads_ficticios_ranqueado.csv`. Há um exemplo pro
 python -m pytest tests
 ```
 
-Os 120 testes não chamam a API: eles usam um cliente simulado.
+Os 158 testes não chamam a API: eles usam um cliente simulado.
 
 **Métricas** (exigem os dois arquivos de gabarito):
 
@@ -275,10 +277,10 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 - **Dashboard**, a primeira tela. Ela soma todas as análises: arquivos analisados, empresas analisadas, nota média, bons leads, as prioridades, o modo de cada análise, as 5 últimas análises e um aviso de comparação quando o mesmo arquivo foi analisado mais de uma vez. Uma empresa que aparece em vários arquivos conta uma vez.
 - **Nova análise.** Um assistente guiado em quatro etapas:
   1. **Enviar CSV.** Arraste o arquivo, escolha um arquivo ou use "Usar dados de exemplo".
-  2. **Modo e chave.** Mostra o resumo do arquivo (com avisos de linhas sem nome ou duplicadas), os modos de análise (**Rápido** offline/grátis, **Normal** com IA e **Profundo** sinalizado como *Em breve*), o status da chave Groq, o que a IA recebe (e o que nunca sai da máquina) e o painel **Avançado** (versão do prompt, temperatura e cache).
-  3. **Classificar.** Mostra o progresso ao vivo por lead, velocidade, tempo restante, os últimos leads classificados, resultado parcial por prioridade e botões **Pausar/Retomar** e **Cancelar** preservando o cache.
-  4. **Revisar e baixar.** Exibe o resumo da conclusão, prévia do Top 3 e atalhos para abrir o ranking completo ou baixar o CSV ranqueado.
-- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga, com busca por arquivo, filtro por modo, filtro de datas por calendário (1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos) e comparação entre versões do mesmo arquivo. Ao selecionar uma análise, abre a tela dedicada de ranking com cartões clicáveis, busca por lead ou bairro, chips rápidos, menu **Filtrar** combinável e painel lateral de prospecção (atalhos locais para **Abrir WhatsApp**, **Copiar** abordagem, **Marcar como contatado**, **Descartar**, **Regenerar** abordagem com IA e **Reanalisar no modo Normal**).
+  2. **Modo e chave.** Mostra o resumo do arquivo (com avisos de linhas sem nome ou duplicadas), os três modos de análise ativos (**Rápido** offline/grátis, **Normal** com IA + Raio-X HTML/PageSpeed e **Profundo** Top 60 com DNS, links internos, 3 abordagens e Mini-Auditoria), a persona do vendedor, o status da chave Groq, o uso estimado da API e o painel **Avançado** (versão do prompt, temperatura, pré-filtro, short-circuit, PageSpeed, DNS, links e cache).
+  3. **Classificar.** Mostra o progresso ao vivo por lead, cronômetro decorrido, velocidade, tempo restante, leads economizados, os últimos leads classificados, resultado parcial por prioridade e botões **Pausar/Retomar** e **Cancelar** preservando o cache.
+  4. **Revisar e baixar.** Exibe o resumo da conclusão (incluindo tempo total e média por lead), prévia do Top 3 e atalhos para abrir o ranking completo ou baixar o CSV ranqueado.
+- **Analisados.** Lista as análises gravadas, da mais nova para a mais antiga, com busca por arquivo, filtro por modo (**Rápido**, **Normal** e **Profundo**), filtro de datas por calendário (1 dia, intervalo livre, mês inteiro, ano inteiro e atalhos rápidos) e comparação entre versões do mesmo arquivo. Ao selecionar uma análise, abre a tela dedicada de ranking com cartões clicáveis (incluindo **Tempo total** e média por lead), busca por lead ou bairro, chips rápidos, menu **Filtrar** combinável e painel lateral de prospecção (Raio-X técnico e PageSpeed, tese de venda, Top 3 melhorias, abas de 3 abordagens **Curta / Consultiva / Áudio 30s**, **Mini-Auditoria (PDF / HTML)**, **Abrir WhatsApp**, **Copiar**, **Marcar como contatado**, **Descartar**, **Regenerar** abordagem com IA e **Reanalisar no modo Normal**).
 - **Dicas.** Orientações rápidas de preenchimento da planilha, escolha entre Rápido e Normal, uso do cache e atalhos da tela.
 - **Configuração.** Escolha entre os modos de análise. No modo Normal, cole a chave do Groq, a menos que o `.env` já tenha uma. A tela mostra o modelo, a versão do prompt e os campos que vão à LLM. Nada desta tela é salvo.
 
@@ -294,7 +296,7 @@ Para quem prefere uma tela ao terminal. Ela roda só na sua máquina.
 - O texto do CSV aparece como texto. Ele nunca vira HTML.
 - O modo LLM mostra o limite da chave gratuita: 1.000 pedidos por dia e 8.000 tokens por minuto.
 
-**O que a tela não faz:** calcular acurácia (um CSV qualquer não tem gabarito; as métricas continuam na linha de comando), abrir sites ou redes sociais, ler comentários do Maps, identificar franquias, avaliar atendimento ou entrar em contato com leads.
+**O que a tela não faz:** calcular acurácia (um CSV qualquer não tem gabarito; as métricas continuam na linha de comando), abrir perfis de redes sociais, ler comentários do Google Maps, consultar a Meta Ads Library, avaliar atendimento ou entrar em contato automático com leads.
 
 <details>
 <summary><strong>Estrutura do repositório</strong></summary>
@@ -311,16 +313,20 @@ Vitra/
 │   ├── classificar_v1.txt              histórico dos prompts (v1 a v3 da avaliação)
 │   ├── classificar_v2.txt
 │   ├── classificar_v3.txt
-│   └── classificar_v4.txt              prompt atual: diagnóstico estruturado para prospecção
+│   ├── classificar_v4.txt              diagnóstico estruturado unitário
+│   ├── classificar_v5_lote.txt         lote otimizado do Modo Normal
+│   └── classificar_v6_profundo.txt     lote aprofundado do Modo Profundo (tese, Top 3 e 3 abordagens)
 ├── src/
 │   ├── load.py                         lê e limpa o CSV
 │   ├── baseline.py                     regras simples e regras do especialista
 │   ├── llm.py                          chama a LLM, valida e usa o cache
 │   ├── evaluate.py                     calcula as métricas
 │   ├── config.py                       único arquivo que lê o modelo e a chave
-│   ├── cli.py                          linha de comando
-│   └── historico.py                    grava e soma as análises da tela
-├── tests/                              120 testes
+│   ├── cli.py                          linha de comando e pipeline dos modos
+│   ├── historico.py                    grava e soma as análises da tela
+│   ├── auditoria.py                    gera a Mini-Auditoria exportável de 1 página (HTML/PDF)
+│   └── enriquecimento/                 Camada 1 offline, Raio-X HTML, PageSpeed, DNS/links e cache técnico
+├── tests/                              158 testes
 ├── results/                            métricas e vereditos de cada execução
 ├── CHANGELOG.md                        histórico de versões (SemVer)
 ├── .env.example                        modelo do arquivo de chaves

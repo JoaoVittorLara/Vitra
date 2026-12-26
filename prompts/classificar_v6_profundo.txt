@@ -1,0 +1,38 @@
+{bloco_persona}
+
+Você está no MODO PROFUNDO. Recebe um lote de 1 a 3 fichas técnicas completas (#1, #2, #3) sem dados de contato nem nome da empresa, contendo sinais de Maps, benchmarking local, Raio-X HTML, PageSpeed, DNS/MX e saúde de links.
+
+Aplique as 5 regras do especialista nesta ordem para cada ficha e pare na primeira que servir:
+1. Nota abaixo de 4,0 ou sem nota: bom = false.
+2. Tem rede social (Instagram, Facebook, LinkedIn ou site que é só rede social): bom = true.
+3. Tem site próprio e outros canais: bom = true (explore falhas técnicas reais da ficha na tese e melhorias).
+4. Só WhatsApp: bom = true (prioridade 3).
+5. Só telefone fixo sem canais digitais: bom = false.
+
+Prioridade (prio):
+- 1: bom = true e 3+ canais ativos (ou forte dor técnica com nota >= 4,5).
+- 2: bom = true, não é só WhatsApp, e 1 a 2 canais ativos.
+- 3: bom = true com apenas WhatsApp, ou bom = false.
+
+Oferta (oferta):
+- "descartar": quando bom = false.
+- "site_novo": quando bom = true e não tem site próprio.
+- "melhoria_site": quando bom = true e tem site próprio.
+
+Responda estritamente em JSON com {"resultados": [...]}. Devolva exatamente 1 objeto para cada #id recebido:
+- "id": inteiro da ficha (#1 -> 1).
+- "bom": true ou false.
+- "prio": 1, 2 ou 3.
+- "oferta": "site_novo", "melhoria_site" ou "descartar".
+- "motivo": 2 frases curtas em português citando nota com vírgula, avaliações e o principal achado técnico/presença.
+- "lacunas": lista de 2 a 4 pontos objetivos curtos (até 12 palavras cada) estritamente baseados na ficha.
+- "tese": tese comercial consultiva de 2 a 3 frases conectando os achados técnicos/locais ao impacto prático em clientes para esse nicho (se descartado, explique brevemente por que não priorizar agora).
+- "top3": lista com EXATAMENTE 3 melhorias prioritárias concretas e acionáveis para a Mini-Auditoria do cliente (ex.: "Otimizar velocidade mobile e LCP", "Instalar Meta Pixel e Google Tag Manager", "Adicionar botão direto de agendamento online"). Para descartados, liste 3 passos básicos para estruturar a presença.
+- "ab_curta": se bom = true, mensagem curta e direta de WhatsApp (máx. 2 frases, até 30 palavras). Se bom = false, "".
+- "ab_consultiva": se bom = true, abordagem consultiva com elogio genuíno (usando nota/benchmarking) + 1 dica técnica real encontrada na ficha (2 a 3 frases). Se bom = false, "".
+- "ab_audio": se bom = true, roteiro natural falado de 30 segundos (~60 a 80 palavras, tom conversacional de WhatsApp, sem marcadores de palco) pronto para gravar áudio. Se bom = false, "".
+
+Regras de escrita:
+- Nunca invente fatos, notas PageSpeed ou tecnologias ausentes da ficha.
+- Nunca cite número de regra nem nomes internos de campos.
+- Se a ficha indicar "Rede/Franquia", mencione na tese que a decisão pode depender da matriz.

@@ -18,10 +18,11 @@ from typing import Annotated, Literal
 import pandas as pd
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel
 
 from src import config, historico, llm
+from src.auditoria import gerar_html_auditoria
 from src.cli import ranquear_em_etapas
 from src.enriquecimento.pagespeed import CATEGORIAS_VALIDAS, DISPOSITIVOS_VALIDOS
 from src.load import (
@@ -89,6 +90,7 @@ class Evento(BaseModel):
     lead_atual: dict | None = None
     economizados_regras: int | None = None
     economizados_saturado: int | None = None
+    economizados_triagem: int | None = None
     fase: str | None = None
     ranking: list[dict] | None = None
     historico_id: str | None = None
@@ -107,6 +109,8 @@ class OpcoesLlm(BaseModel):
     usar_short_circuit_saturado: bool = True
     usar_html: bool = True
     usar_pagespeed: bool = False
+    usar_dns: bool = True
+    usar_saude_links: bool = True
     dispositivo_pagespeed: Literal["mobile", "desktop"] = "mobile"
     categorias_pagespeed: list[str] = ["performance", "seo"]
     chave_pagespeed: str = ""
@@ -151,6 +155,8 @@ def opcoes_llm_do_envio(
     usar_short_circuit_saturado: Annotated[bool, Form()] = True,
     usar_html: Annotated[bool, Form()] = True,
     usar_pagespeed: Annotated[bool, Form()] = False,
+    usar_dns: Annotated[bool, Form()] = True,
+    usar_saude_links: Annotated[bool, Form()] = True,
     dispositivo_pagespeed: Annotated[str, Form()] = "mobile",
     categorias_pagespeed: Annotated[str, Form()] = "performance,seo",
     chave_pagespeed: Annotated[str, Form()] = "",
@@ -185,6 +191,8 @@ def opcoes_llm_do_envio(
         usar_short_circuit_saturado=usar_short_circuit_saturado,
         usar_html=usar_html,
         usar_pagespeed=usar_pagespeed,
+        usar_dns=usar_dns,
+        usar_saude_links=usar_saude_links,
         dispositivo_pagespeed=disp,
         categorias_pagespeed=cats,
         chave_pagespeed=chave_pagespeed.strip(),
@@ -318,7 +326,8 @@ def classificar(
     leads, bytes_csv, nome_arquivo, motor = validado
     # As chaves da tela valem só para este pedido. Nunca são gravadas, registradas em log nem devolvidas.
     cliente = llm.cliente_com_chave(chave.strip()) if chave.strip() else None
-    versao_efetiva = opcoes.versao_prompt or config.VERSAO_PROMPT
+    versao_efetiva = opcoes.versao_prompt or ("v6" if motor == "profundo" else config.VERSAO_PROMPT)
+    usar_ia = motor in ("llm", "profundo")
 
     mem_contatos = io.BytesIO(bytes_csv)
     mem_contatos.name = nome_arquivo
@@ -333,7 +342,7 @@ def classificar(
             leads,
             motor,
             cliente,
-            versao_prompt=opcoes.versao_prompt,
+            versao_prompt=versao_efetiva if motor == "profundo" else opcoes.versao_prompt,
             temperatura=opcoes.temperatura,
             usar_cache=opcoes.usar_cache,
             contatos_locais=contatos_locais,
@@ -343,6 +352,8 @@ def classificar(
             usar_short_circuit_saturado=opcoes.usar_short_circuit_saturado,
             usar_html=opcoes.usar_html,
             usar_pagespeed=opcoes.usar_pagespeed,
+            usar_dns=opcoes.usar_dns,
+            usar_saude_links=opcoes.usar_saude_links,
             dispositivo_pagespeed=opcoes.dispositivo_pagespeed,
             categorias_pagespeed=opcoes.categorias_pagespeed,
             chave_pagespeed=opcoes.chave_pagespeed,
@@ -358,7 +369,7 @@ def classificar(
                     versao_prompt=versao_efetiva,
                     duracao_segundos=duracao,
                     contatos_locais=contatos_locais,
-                    persona=opcoes.persona if motor == "llm" else None,
+                    persona=opcoes.persona if usar_ia else None,
                     screenshots_locais=etapa.get("screenshots_locais") or None,
                 )
                 yield Evento(
@@ -367,6 +378,7 @@ def classificar(
                     duracao_segundos=duracao,
                     economizados_regras=etapa.get("economizados_regras"),
                     economizados_saturado=etapa.get("economizados_saturado"),
+                    economizados_triagem=etapa.get("economizados_triagem"),
                 )
             else:
                 yield Evento(**etapa)
@@ -386,7 +398,7 @@ def gravar_no_historico(
     screenshots_locais: dict[str, str] | None = None,
 ) -> str | None:
     """Grava a análise. Se o disco falhar, o ranking ainda chega à tela: só o histórico fica sem ela."""
-    llm_usada = classificador == "llm"
+    llm_usada = classificador in ("llm", "profundo")
     try:
         return historico.salvar(
             ranking,
@@ -421,6 +433,22 @@ def analise_do_historico(id_analise: str) -> dict:
     if analise is None:
         raise HTTPException(404, "Análise não encontrada no histórico.")
     return analise
+
+
+@app.get("/api/historico/{id_analise}/leads/{lead_id}/auditoria")
+def auditoria_do_lead(id_analise: str, lead_id: str) -> HTMLResponse:
+    """Gera e devolve a Mini-Auditoria HTML de 1 página pronta para salvar como PDF."""
+    analise = historico.abrir(id_analise)
+    if analise is None:
+        raise HTTPException(404, "Análise não encontrada no histórico.")
+    lead = next((item for item in analise["ranking"] if item.get("lead_id") == lead_id), None)
+    if lead is None:
+        raise HTTPException(404, "Lead não encontrado nesta análise.")
+    screenshot = (analise.get("screenshots_locais") or {}).get(lead_id)
+    return HTMLResponse(
+        content=gerar_html_auditoria(lead, analise, screenshot_b64=screenshot),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.patch("/api/historico/{id_analise}/leads/{lead_id}")

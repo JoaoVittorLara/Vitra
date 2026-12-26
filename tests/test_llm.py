@@ -299,3 +299,42 @@ def test_lote_faz_fallback_strict_false_e_unitario_em_http_400(lead, tmp_path):
     assert len(res) == 2
     assert all(ver.motivo == "Recuperado." for ver, _ in res)
     assert any(p["response_format"]["json_schema"]["strict"] is False for p in pedidos)
+
+
+def test_classificar_lote_profundo_v6_retorna_tese_top3_e_3_abordagens(lead, tmp_path):
+    lote_leads = [lead, {**lead, "lead_id": "L002", "categoria": "Barbearia"}]
+    resposta_v6 = (
+        '{"resultados": ['
+        '{"id": 1, "bom": true, "prio": 1, "oferta": "site_novo", "motivo": "Boa nota 4,7.", '
+        '"lacunas": ["Sem site próprio"], "tese": "Perde buscas no Google local.", '
+        '"top3": ["Criar site rápido", "Instalar Pixel", "Botão WhatsApp"], '
+        '"ab_curta": "Oi! Vi sua padaria bem avaliada.", '
+        '"ab_consultiva": "Parabéns pela nota 4,7! Notei que ainda não tem site.", '
+        '"ab_audio": "Oi pessoal, tudo bem? Passei aqui porque vi a avaliação excelente de vocês no Google."},'
+        '{"id": 2, "bom": true, "prio": 1, "oferta": "site_novo", "motivo": "Barbearia forte.", '
+        '"lacunas": ["Sem site"], "tese": "Pode captar agendamentos.", '
+        '"top3": ["Landing page", "SEO local", "Agendamento online"], '
+        '"ab_curta": "Olá! Vi a barbearia no Google.", '
+        '"ab_consultiva": "Ótima reputação local, um site traria mais clientes.", '
+        '"ab_audio": "Fala pessoal, vi a barbearia de vocês super bem avaliada no Google."}'
+        "]}"
+    )
+    cliente = ClienteFalso(resposta_v6)
+
+    res = classificar_lote(
+        lote_leads,
+        cliente=cliente,
+        pasta_cache=tmp_path,
+        versao_prompt="v6",
+        tamanho_lote=3,
+        pausa_entre_lotes=0.0,
+    )
+
+    assert cliente.chamadas == 1
+    assert cliente.enviado["max_completion_tokens"] >= 3072
+    ver1, do_cache1 = res[0]
+    assert not do_cache1
+    assert ver1.tese_venda == "Perde buscas no Google local."
+    assert len(ver1.melhorias_top3) == 3
+    assert set(ver1.abordagens) == {"curta", "consultiva", "audio_30s"}
+    assert ver1.gancho_abordagem == ver1.abordagens["curta"]
